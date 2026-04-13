@@ -1,0 +1,151 @@
+<template>
+	<view class="bottom-nav">
+		<view class="nav-item" @tap="navigateToPage('workshop')">
+			<view v-if="isWorkshopActive()" class="nav-active-icon">
+				<text class="nav-active-symbol">+</text>
+			</view>
+			<text v-else :class="isActive('workshop') ? 'nav-icon nav-icon-active' : 'nav-icon'">⊕</text>
+			<text :class="isActive('workshop') ? 'nav-label nav-label-active' : 'nav-label'">工坊</text>
+		</view>
+		<view class="nav-item" @tap="navigateToPage('inspiration')">
+			<view v-if="isInspirationActive()" class="nav-active-icon">
+				<text class="nav-active-symbol">✦</text>
+			</view>
+			<text v-else :class="isActive('inspiration') ? 'nav-icon nav-icon-active' : 'nav-icon'">✦</text>
+			<text :class="isActive('inspiration') ? 'nav-label nav-label-active' : 'nav-label'">灵感</text>
+		</view>
+		<view class="nav-item" @tap="navigateToPage('designs')">
+			<text :class="isActive('designs') ? 'nav-icon nav-icon-active' : 'nav-icon'">▣</text>
+			<text :class="isActive('designs') ? 'nav-label nav-label-active' : 'nav-label'">我的设计</text>
+		</view>
+		<view class="nav-item" @tap="navigateToPage('cart')">
+			<text :class="isActive('cart') ? 'nav-icon nav-icon-active' : 'nav-icon'">🛒</text>
+			<text :class="isActive('cart') ? 'nav-label nav-label-active' : 'nav-label'">购物车</text>
+		</view>
+		<view class="nav-item" @tap="navigateToPage('profile')">
+			<text :class="isActive('profile') ? 'nav-icon nav-icon-active' : 'nav-icon'">◉</text>
+			<text :class="isActive('profile') ? 'nav-label nav-label-active' : 'nav-label'">主页</text>
+		</view>
+	</view>
+</template>
+
+<script setup lang="uts">
+	const props = defineProps({
+		current: {
+			type: String,
+			default: 'workshop'
+		}
+	})
+
+	/**
+	 * 判断指定导航项是否为当前激活项。
+	 * @param key 导航项标识。
+	 * @returns {boolean} 返回是否激活。
+	 */
+	function isActive(key : string) : boolean {
+		return props.current == key
+	}
+
+	/**
+	 * 判断当前是否为工坊页激活态。
+	 * @returns {boolean} 返回工坊页是否激活。
+	 */
+	function isWorkshopActive() : boolean {
+		return props.current == 'workshop'
+	}
+
+	/**
+	 * 判断当前是否为灵感页激活态。
+	 * @returns {boolean} 返回灵感页是否激活。
+	 */
+	function isInspirationActive() : boolean {
+		return props.current == 'inspiration'
+	}
+
+	/**
+	 * 处理底部导航跳转，未开发页面给出提示。
+	 * @param key 导航项标识。
+	 * @returns {void} 无返回值，仅处理路由或提示。
+	 */
+	function navigateToPage(key : string) : void {
+		if (props.current == key) {
+			return
+		}
+		if (key == 'workshop') {
+			uni.redirectTo({
+				url: '/pages/index/index'
+			})
+			return
+		}
+		if (key == 'inspiration') {
+			uni.redirectTo({
+				url: '/pages/inspiration/index'
+			})
+			return
+		}
+		uni.showToast({
+			title: '页面开发中',
+			icon: 'none'
+		})
+	}
+</script>
+
+<style>
+	.bottom-nav {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		height: 72px;
+		padding: 8px 4px 10px;
+		background-color: rgba(245, 245, 243, 0.96);
+		border-top-width: 1px;
+		border-top-color: #e5e7eb;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-around;
+	}
+
+	.nav-item {
+		flex: 1;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.nav-active-icon {
+		width: 32px;
+		height: 32px;
+		border-radius: 16px;
+		border-width: 2px;
+		border-color: #4a5d4e;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.nav-active-symbol {
+		font-size: 18px;
+		line-height: 20px;
+		color: #4a5d4e;
+		font-weight: 600;
+	}
+
+	.nav-icon {
+		font-size: 18px;
+		line-height: 22px;
+		color: #888888;
+	}
+
+	.nav-icon-active {
+		color: #333333;
+	}
+
+	.nav-label {
+		margin-top: 4px;
+		font-size: 10px;
+		color: #888888;
+	}
+
+	.nav-label-active {
+		color: #333333;
+	}
+</style>

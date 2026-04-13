@@ -1,0 +1,73 @@
+<div class="tutorial-detail-page flex flex-col h-screen max-w-[374px] mx-auto bg-white shadow-2xl relative overflow-hidden bg-zen-gray/30">
+  <header class="flex justify-between items-center px-5 py-4 w-full sticky top-0 z-40 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-white/60 dark:border-slate-800">
+    <button class="w-10 h-10 rounded-full border border-gray-200 dark:border-slate-700 flex items-center justify-center text-zen-dark dark:text-slate-200" data-route="/profile" type="button">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    </button>
+    <h1 class="font-serif text-2xl font-bold text-zen-dark dark:text-white tracking-wide" id="tutorial-detail-title">教程详情</h1>
+    <div class="w-10 h-10" aria-hidden="true"></div>
+  </header>
+
+  <main class="flex-grow w-full mx-auto px-4 space-y-5 overflow-y-auto pb-24 no-scrollbar pt-4">
+    <div id="tutorial-loading" class="flex flex-col items-center justify-center py-20 space-y-4">
+      <div class="w-10 h-10 border-4 border-zen-dark/20 border-t-zen-dark rounded-full animate-spin"></div>
+      <p class="text-sm text-zen-text-muted">正在加载教程...</p>
+    </div>
+
+    <div id="tutorial-error" class="hidden flex flex-col items-center justify-center py-20 space-y-4 text-center">
+      <div class="w-16 h-16 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+        </svg>
+      </div>
+      <p id="error-message" class="text-base font-medium text-zen-text-dark">加载失败</p>
+      <button class="px-6 py-2 bg-zen-dark text-white rounded-full text-sm font-semibold" onclick="window.location.reload()" type="button">重试</button>
+    </div>
+
+    <div id="tutorial-content" class="hidden tutorial-content-display prose prose-sm max-w-none rounded-[28px] bg-white/90 dark:bg-slate-900/85 border border-white/70 dark:border-slate-800 shadow-xl p-6 overflow-hidden">
+      <!-- Tutorial content will be loaded here -->
+    </div>
+  </main>
+</div>
+
+<style>
+  .tutorial-content-display img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 16px;
+    margin: 1.5rem 0;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  }
+  .tutorial-content-display h1, .tutorial-content-display h2, .tutorial-content-display h3 {
+    color: #4A5D4E;
+    font-family: serif;
+    margin-top: 2rem;
+    margin-bottom: 1rem;
+  }
+  .tutorial-content-display p {
+    line-height: 1.8;
+    color: #333333;
+    margin-bottom: 1rem;
+  }
+  .tutorial-content-display blockquote {
+    border-left: 4px solid #4A5D4E;
+    padding-left: 1rem;
+    color: #666;
+    font-style: italic;
+    margin: 1.5rem 0;
+  }
+  .tutorial-content-display ul, .tutorial-content-display ol {
+    padding-left: 1.5rem;
+    margin-bottom: 1rem;
+  }
+  .tutorial-content-display pre {
+    background: #f8f6f0;
+    padding: 1rem;
+    border-radius: 12px;
+    overflow-x: auto;
+    font-family: monospace;
+    font-size: 0.875rem;
+    margin: 1.5rem 0;
+  }
+</style>

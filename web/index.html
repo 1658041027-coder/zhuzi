@@ -1,0 +1,4393 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zen Jewelry Studio</title>
+  <link href="./styles/google-fonts.css" rel="stylesheet" />
+  <script src="./scripts/tailwindcss.js"></script>
+  <script>
+    window.tailwind = window.tailwind || {}
+    window.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: '#4A5D4E',
+            bgMain: '#F2F1EA',
+            bgPanel: '#F7F6F0',
+            borderLight: '#E5E4DE',
+            'zen-dark': '#4A5D4E',
+            'zen-orange': '#EF7A1A',
+            'zen-gray': '#F5F5F3',
+            'zen-text-dark': '#333333',
+            'zen-text-muted': '#888888'
+          },
+          fontFamily: {
+            serif: ['Newsreader', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', 'serif'],
+            newsreader: ['Newsreader', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', 'serif']
+          },
+          borderRadius: {
+            custom: '8px',
+            'zen-8': '8px'
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="./styles/workshop.css" />
+  <script src="./scripts/workshop-display-metrics.js"></script>
+  <script src="./scripts/sandbox-price-metrics.js"></script>
+  <script src="./scripts/design-save-service.js"></script>
+  <script src="./scripts/bead-config-runtime.js"></script>
+  <script src="./scripts/container-manager.js"></script>
+  <script src="./scripts/auth-core.js"></script>
+  <script src="./scripts/auth-service.js"></script>
+  <script src="./scripts/auth-ui.js"></script>
+  <script src="./scripts/tutorial-view.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      font-family: 'Newsreader', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+      background: #f9f9f7;
+    }
+
+    #app {
+      min-height: 100vh;
+    }
+
+    /* 拍照时的 UI 隐藏动画 */
+    .capture-ui-hidden {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+      transition: opacity 0.3s ease, visibility 0.3s ease !important;
+    }
+
+    /* 相机快门闪烁效果 */
+    .camera-flash {
+      position: fixed;
+      inset: 0;
+      background: white;
+      z-index: 9999;
+      pointer-events: none;
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    .camera-flash.active {
+      animation: flash-animation 0.6s ease-out;
+    }
+
+    @keyframes flash-animation {
+      0% { opacity: 0; }
+      20% { opacity: 0.9; }
+      100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <!-- 保存设计模态框 -->
+  <div id="save-design-modal" class="hidden fixed inset-0 z-[100] bg-black/40 flex items-center justify-center px-6">
+    <div class="w-full max-w-[280px] bg-white rounded-[28px] shadow-2xl overflow-hidden p-6 space-y-4 transform transition-all duration-300 scale-95 opacity-0" id="save-design-modal-content">
+      <h3 class="font-serif text-xl font-bold text-center text-[#2c2c2c]">保存设计</h3>
+      
+      <div class="space-y-1.5">
+        <label for="design-name-input" class="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-wider">设计名称</label>
+        <div class="relative">
+          <input id="design-name-input" type="text" placeholder="请输入名称" class="w-full h-11 rounded-xl border-2 border-[#88947d]/20 bg-[#f9f9f7] px-4 text-sm text-zen-dark outline-none focus:border-[#88947d] transition-colors placeholder:text-gray-300" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button id="btn-save-design-cancel" class="h-11 rounded-xl border border-[#88947d]/20 text-[#88947d] font-bold text-xs hover:bg-gray-50 transition-colors">取消</button>
+        <button id="btn-save-design-confirm" class="h-11 rounded-xl bg-[#88947d] text-white font-bold text-xs shadow-md shadow-[#88947d]/10 hover:bg-[#7a866e] transition-colors">确认保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./router.js"></script>
+  <script>
+    // 全局物理动画与音效管理 (无重力刚体弹性碰撞系统)
+    (function() {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      
+      /**
+       * 功能：根据珠子直径计算视觉与物理像素大小
+       * 算法：基于 6mm->20px, 8mm->26px, 10mm->33px, 12mm->39px, 14mm->46px 映射
+       * 参数：sizeMm string|number，珠子直径（毫米）。
+       * 返回：number，像素大小。
+       */
+      function getBeadPixelSize(sizeMm) {
+        const mm = Number.parseFloat(sizeMm);
+        if (Number.isNaN(mm) || mm <= 0) return 20;
+        // 采用 3.25px/mm 线性映射，+0.5 补偿并取整
+        return Math.floor(3.25 * mm + 0.5);
+      }
+
+      /**
+       * 功能：根据珠子直径计算珠子在容器内的呈现像素大小（缩小后的尺寸）
+       * 算法：基于 6mm->17px, 8mm->23px, 10mm->28px, 12mm->34px, 14mm->40px 映射
+       * 参数：sizeMm string|number，珠子直径（毫米）。
+       * 返回：number，缩小后的像素大小。
+       */
+      function getInPlateBeadPixelSize(sizeMm) {
+        const mm = Number.parseFloat(sizeMm);
+        if (Number.isNaN(mm) || mm <= 0) return 17;
+        // 采用约 2.875px/mm 线性映射，(40-17)/(14-6) = 2.875
+        return Math.floor(2.875 * mm + 0.1); // 微调偏移量以精确匹配 10mm->28.85->28, 12mm->34.6->34
+      }
+      
+      window.getBeadPixelSize = getBeadPixelSize;
+      
+      let audioCtx;
+      const beadSoundBufferCache = new Map();
+      const beadMaterialProfiles = {
+        crystal: {
+          entryHz: 960,
+          clickHz: 1280,
+          moveHz: 410,
+          moveFilterHz: 1800,
+          volume: 0.62,
+          moveWave: 'triangle',
+          detuneStep: 18
+        },
+        stone: {
+          entryHz: 760,
+          clickHz: 980,
+          moveHz: 300,
+          moveFilterHz: 1320,
+          volume: 0.56,
+          moveWave: 'sine',
+          detuneStep: 14
+        },
+        wood: {
+          entryHz: 640,
+          clickHz: 820,
+          moveHz: 240,
+          moveFilterHz: 980,
+          volume: 0.5,
+          moveWave: 'triangle',
+          detuneStep: 10
+        },
+        default: {
+          entryHz: 820,
+          clickHz: 1080,
+          moveHz: 320,
+          moveFilterHz: 1450,
+          volume: 0.58,
+          moveWave: 'triangle',
+          detuneStep: 12
+        }
+      };
+      const sandboxAudioState = {
+        movementNoiseBuffer: null,
+        moveNodes: null,
+        cached: false,
+        debugEvents: []
+      };
+      window.__sandboxAudioDebug = sandboxAudioState;
+
+      /**
+       * 功能：记录最近的沙盒音效事件，便于调试与自动化验证。
+       * 参数：type string，事件类型；beadName string，可选珠子名称。
+       * 返回：void，仅维护最近的音效日志。
+       */
+      function recordSandboxAudioEvent(type, beadName = '') {
+        sandboxAudioState.debugEvents.push({
+          type,
+          beadName,
+          time: performance.now()
+        });
+
+        if (sandboxAudioState.debugEvents.length > 40) {
+          sandboxAudioState.debugEvents.shift();
+        }
+      }
+
+      /**
+       * 功能：根据珠子名称生成稳定的哈希值，用于细微音色差异化。
+       * 参数：name string，珠子名称。
+       * 返回：number，非负整数哈希。
+       */
+      function hashBeadName(name) {
+        return Array.from(name || 'default').reduce((hash, char) => hash + char.charCodeAt(0), 0);
+      }
+
+      /**
+       * 功能：根据珠子名称推断材质音色分类。
+       * 参数：name string，珠子名称。
+       * 返回：string，材质音色键名。
+       */
+      function resolveBeadMaterialKey(name) {
+        if (!name) return 'default';
+        if (name.includes('水晶') || name.includes('玻璃')) return 'crystal';
+        if (name.includes('木') || name.includes('沉香')) return 'wood';
+        if (name.includes('石') || name.includes('玉') || name.includes('阿塞')) return 'stone';
+        return 'default';
+      }
+
+      /**
+       * 功能：获取珠子的材质音色参数，并附加轻微随机化偏移。
+       * 参数：name string，珠子名称。
+       * 返回：object，完整的音色配置对象。
+       */
+      function getBeadMaterialProfile(name) {
+        const materialKey = resolveBeadMaterialKey(name);
+        const baseProfile = beadMaterialProfiles[materialKey] || beadMaterialProfiles.default;
+        const variantOffset = (hashBeadName(name) % 5) - 2;
+        return {
+          ...baseProfile,
+          materialKey,
+          detuneOffset: variantOffset * baseProfile.detuneStep
+        };
+      }
+
+      /**
+       * 功能：创建单声道噪声缓存，用于拖拽连续移动音的底噪层。
+       * 参数：无。
+       * 返回：AudioBuffer|null，噪声缓存。
+       */
+      function createSandboxMovementNoiseBuffer() {
+        if (!audioCtx) return null;
+        if (sandboxAudioState.movementNoiseBuffer) return sandboxAudioState.movementNoiseBuffer;
+
+        const sampleRate = audioCtx.sampleRate;
+        const buffer = audioCtx.createBuffer(1, sampleRate, sampleRate);
+        const channel = buffer.getChannelData(0);
+        let previous = 0;
+
+        for (let i = 0; i < channel.length; i += 1) {
+          const white = Math.random() * 2 - 1;
+          previous = previous * 0.86 + white * 0.14;
+          channel[i] = previous * 0.42;
+        }
+
+        sandboxAudioState.movementNoiseBuffer = buffer;
+        return buffer;
+      }
+
+      /**
+       * 功能：预生成并缓存单个材质与动作对应的短音效缓冲。
+       * 参数：materialKey string，材质键；action string，动作类型。
+       * 返回：AudioBuffer|null，可复用的短音效缓冲。
+       */
+      function createBeadSoundBuffer(materialKey, action) {
+        if (!audioCtx) return null;
+
+        const cacheKey = `${materialKey}:${action}`;
+        if (beadSoundBufferCache.has(cacheKey)) {
+          return beadSoundBufferCache.get(cacheKey);
+        }
+
+        const profile = beadMaterialProfiles[materialKey] || beadMaterialProfiles.default;
+        const duration = action === 'entry' ? 0.22 : 0.12;
+        const sampleRate = audioCtx.sampleRate;
+        const buffer = audioCtx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
+        const channel = buffer.getChannelData(0);
+        const baseHz = action === 'entry' ? profile.entryHz : profile.clickHz;
+
+        for (let i = 0; i < channel.length; i += 1) {
+          const t = i / sampleRate;
+          const attack = Math.min(1, t / (action === 'entry' ? 0.008 : 0.004));
+          const decay = Math.exp(-t * (action === 'entry' ? 11.5 : 18));
+          const envelope = attack * decay;
+          const glide = action === 'entry' ? 1 - t * 0.9 : 1 - t * 0.2;
+          const fundamental = baseHz * glide;
+          const overtone = fundamental * (action === 'entry' ? 2.04 : 1.65);
+          const shimmer = Math.sin(2 * Math.PI * fundamental * t) * 0.72
+            + Math.sin(2 * Math.PI * overtone * t + 0.6) * 0.24
+            + Math.sin(2 * Math.PI * fundamental * 3.08 * t) * 0.12;
+          const noise = (Math.random() * 2 - 1) * (action === 'entry' ? 0.04 : 0.025) * Math.exp(-t * 24);
+          channel[i] = Math.max(-1, Math.min(1, (shimmer + noise) * envelope * profile.volume * 0.28));
+        }
+
+        beadSoundBufferCache.set(cacheKey, buffer);
+        return buffer;
+      }
+
+      /**
+       * 功能：预加载沙盒音效所需的短音效缓存与拖拽底噪缓存。
+       * 参数：无。
+       * 返回：void，仅在首次激活音频时执行。
+       */
+      function primeSandboxAudioCache() {
+        if (!audioCtx || sandboxAudioState.cached) return;
+
+        Object.keys(beadMaterialProfiles).forEach((materialKey) => {
+          createBeadSoundBuffer(materialKey, 'entry');
+          createBeadSoundBuffer(materialKey, 'click');
+        });
+
+        createSandboxMovementNoiseBuffer();
+        sandboxAudioState.cached = true;
+      }
+
+      /**
+       * 功能：创建立体声声像节点；若浏览器不支持则返回占位对象。
+       * 参数：无。
+       * 返回：AudioNode|object，可连接的声像节点。
+       */
+      function createStereoPanOutputNode() {
+        if (!audioCtx) return null;
+        if (typeof audioCtx.createStereoPanner === 'function') {
+          return audioCtx.createStereoPanner();
+        }
+
+        return {
+          connect: (node) => node,
+          disconnect: () => {},
+          pan: { value: 0 }
+        };
+      }
+
+      /**
+       * 功能：平滑更新 Web Audio 参数，避免突兀的音量与频率跳变。
+       * 参数：audioParam AudioParam，目标参数；value number，目标值；timeOffset number，平滑时长。
+       * 返回：void，仅更新参数包络。
+       */
+      function smoothAudioParam(audioParam, value, timeOffset = 0.05) {
+        if (!audioCtx || !audioParam) return;
+        audioParam.cancelScheduledValues(audioCtx.currentTime);
+        audioParam.setTargetAtTime(value, audioCtx.currentTime, timeOffset);
+      }
+      
+      function initAudio() {
+        if (!audioCtx) {
+          audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        primeSandboxAudioCache();
+      }
+
+      function playCollisionSound(velocity) {
+        if (!audioCtx) return;
+        const speed = Math.min(Math.max(velocity, 0), 1000);
+        // 音量较轻，避免多珠子碰撞时太吵
+        const volume = (speed / 1000) * 0.4 + 0.1; 
+        
+        const osc = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(800 + Math.random() * 400, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.05);
+        
+        gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+        
+        osc.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.05);
+      }
+
+      /**
+       * 功能：按水平位置为沙盒音效生成轻微的左右声像偏移。
+       * 参数：ratio number，0 到 1 的水平比例值。
+       * 返回：number，-1 到 1 的声像值。
+       */
+      function resolveSandboxPanValue(ratio) {
+        return Math.max(-0.75, Math.min(0.75, (ratio - 0.5) * 1.4));
+      }
+
+      /**
+       * 功能：播放沙盒珠子的短音效缓存，用于入场与点击反馈。
+       * 参数：action string，动作类型；beadName string，珠子名称；ratio number，水平位置比例。
+       * 返回：void，仅即时触发一次性短音效。
+       */
+      function playSandboxBeadSound(action, beadName, ratio = 0.5) {
+        initAudio();
+        if (!audioCtx) return;
+
+        const profile = getBeadMaterialProfile(beadName);
+        const buffer = createBeadSoundBuffer(profile.materialKey, action);
+        if (!buffer) return;
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.detune.value = profile.detuneOffset;
+
+        const gain = audioCtx.createGain();
+        const panner = createStereoPanOutputNode();
+        gain.gain.value = action === 'entry' ? 0.22 : 0.16;
+
+        source.connect(gain);
+        gain.connect(panner);
+        if (panner.connect) {
+          panner.connect(audioCtx.destination);
+        }
+        if (panner.pan) {
+          panner.pan.value = resolveSandboxPanValue(ratio);
+        }
+
+        source.start();
+        recordSandboxAudioEvent(action, beadName);
+      }
+
+      /**
+       * 功能：停止当前沙盒拖拽连续音，并以淡出方式回收节点。
+       * 参数：无。
+       * 返回：void，仅释放当前连续音资源。
+       */
+      function stopSandboxMoveSound() {
+        if (!audioCtx || !sandboxAudioState.moveNodes) return;
+
+        const { noiseSource, oscillator, noiseGain, toneGain, masterGain, panner, beadName } = sandboxAudioState.moveNodes;
+        smoothAudioParam(noiseGain.gain, 0.0001, 0.03);
+        smoothAudioParam(toneGain.gain, 0.0001, 0.03);
+        smoothAudioParam(masterGain.gain, 0.0001, 0.03);
+
+        setTimeout(() => {
+          try { noiseSource.stop(); } catch (error) {}
+          try { oscillator.stop(); } catch (error) {}
+          try { noiseSource.disconnect(); } catch (error) {}
+          try { oscillator.disconnect(); } catch (error) {}
+          try { noiseGain.disconnect(); } catch (error) {}
+          try { toneGain.disconnect(); } catch (error) {}
+          try { masterGain.disconnect(); } catch (error) {}
+          try { panner.disconnect(); } catch (error) {}
+        }, 120);
+
+        recordSandboxAudioEvent('move-stop', beadName);
+        sandboxAudioState.moveNodes = null;
+      }
+
+      /**
+       * 功能：为沙盒拖拽创建连续移动音节点。
+       * 参数：beadName string，珠子名称；ratio number，水平位置比例。
+       * 返回：void，仅在拖拽首次进入移动状态时创建。
+       */
+      function startSandboxMoveSound(beadName, ratio = 0.5) {
+        initAudio();
+        if (!audioCtx) return;
+
+        const profile = getBeadMaterialProfile(beadName);
+        if (sandboxAudioState.moveNodes && sandboxAudioState.moveNodes.materialKey === profile.materialKey) {
+          return;
+        }
+
+        stopSandboxMoveSound();
+
+        const noiseSource = audioCtx.createBufferSource();
+        noiseSource.buffer = createSandboxMovementNoiseBuffer();
+        noiseSource.loop = true;
+
+        const noiseFilter = audioCtx.createBiquadFilter();
+        noiseFilter.type = 'bandpass';
+        noiseFilter.frequency.value = profile.moveFilterHz;
+        noiseFilter.Q.value = 1.2;
+
+        const oscillator = audioCtx.createOscillator();
+        oscillator.type = profile.moveWave;
+        oscillator.frequency.value = profile.moveHz;
+        oscillator.detune.value = profile.detuneOffset;
+
+        const noiseGain = audioCtx.createGain();
+        const toneGain = audioCtx.createGain();
+        const masterGain = audioCtx.createGain();
+        const panner = createStereoPanOutputNode();
+
+        noiseGain.gain.value = 0.0001;
+        toneGain.gain.value = 0.0001;
+        masterGain.gain.value = 0.0001;
+
+        noiseSource.connect(noiseFilter);
+        noiseFilter.connect(noiseGain);
+        oscillator.connect(toneGain);
+        noiseGain.connect(masterGain);
+        toneGain.connect(masterGain);
+        masterGain.connect(panner);
+        if (panner.connect) {
+          panner.connect(audioCtx.destination);
+        }
+        if (panner.pan) {
+          panner.pan.value = resolveSandboxPanValue(ratio);
+        }
+
+        noiseSource.start();
+        oscillator.start();
+        sandboxAudioState.moveNodes = {
+          beadName,
+          materialKey: profile.materialKey,
+          noiseSource,
+          oscillator,
+          noiseFilter,
+          noiseGain,
+          toneGain,
+          masterGain,
+          panner
+        };
+
+        recordSandboxAudioEvent('move-start', beadName);
+      }
+
+      /**
+       * 功能：根据拖拽速度持续更新移动音的音量、频率与左右声像。
+       * 参数：beadName string，珠子名称；speed number，拖拽速度；ratio number，水平位置比例。
+       * 返回：void，仅平滑更新当前移动音参数。
+       */
+      function updateSandboxMoveSound(beadName, speed, ratio = 0.5) {
+        if (!audioCtx) return;
+
+        if (!sandboxAudioState.moveNodes) {
+          startSandboxMoveSound(beadName, ratio);
+        }
+
+        const moveNodes = sandboxAudioState.moveNodes;
+        if (!moveNodes) return;
+
+        const profile = getBeadMaterialProfile(beadName);
+        const normalizedSpeed = Math.min(1, speed / 650);
+        smoothAudioParam(moveNodes.noiseGain.gain, 0.018 + normalizedSpeed * 0.03, 0.025);
+        smoothAudioParam(moveNodes.toneGain.gain, 0.01 + normalizedSpeed * 0.026, 0.025);
+        smoothAudioParam(moveNodes.masterGain.gain, 0.026 + normalizedSpeed * 0.04, 0.03);
+        smoothAudioParam(moveNodes.noiseFilter.frequency, profile.moveFilterHz + normalizedSpeed * 900, 0.035);
+        smoothAudioParam(moveNodes.oscillator.frequency, profile.moveHz + normalizedSpeed * 80, 0.035);
+        if (moveNodes.panner.pan) {
+          smoothAudioParam(moveNodes.panner.pan, resolveSandboxPanValue(ratio), 0.04);
+        }
+
+        recordSandboxAudioEvent('move-update', beadName);
+      }
+
+      // 存储所有活跃珠子的物理状态
+      const activeBeads = [];
+      let animationFrameId = null;
+      let lastTime = performance.now();
+      const sandboxAnimationFrameIds = new Set();
+      const returnAnimationFrameIds = new Set();
+      const workshopMetricApi = window.WorkshopDisplayMetrics;
+      const workshopMetricConfig = workshopMetricApi.createWorkshopMetricConfig();
+      window.__workshopMetricConfig = workshopMetricConfig;
+      window.__workshopMetricState = null;
+      const designSaveApi = window.DesignSaveService;
+      const beadConfigRuntimeApi = window.BeadConfigRuntime;
+      const designSaveState = {
+        records: [],
+        publicRecords: [],
+        saving: false,
+        restoringRoutes: new Set(),
+        lastSavedRecord: null
+      };
+      const beadConfigState = {
+        lastResult: null,
+        loading: false
+      };
+      
+      /**
+       * 功能：检查用户是否已登录。
+       * 返回：boolean，是否已登录。
+       */
+      function isUserLoggedIn() {
+        if (typeof AuthService !== 'undefined' && typeof AuthService.isLoggedIn === 'function') {
+          return AuthService.isLoggedIn();
+        }
+        return !!window.localStorage.getItem('zen-auth-token');
+      }
+
+      window.__designSaveState = designSaveState;
+      window.__beadConfigState = beadConfigState;
+      
+      // 成串模式状态
+      let isStrung = false;
+      let isRigidLocked = false; // 是否锁定为刚性整体
+      let globalRotationOffset = 0; // 手串整体旋转角度偏移量
+      let draggedBead = null;
+      let lastDragX = 0;
+      let lastDragY = 0;
+      let lastDragTime = 0;
+
+      // 背景旋转状态
+      let isRotatingBg = false;
+      let lastRotationPointerAngle = 0;
+
+      // 电影感展示模式状态
+      const workshopShowcaseState = {
+        active: false,
+        startTime: 0,
+        zoomScale: 3.0, // 照相功能时放大至 3 倍
+        moveDuration: 1000, 
+        rotateDuration: 1800, // 360 度旋转耗时 1500-2000ms
+        startPos: { x: 0, y: 0 },
+        targetPos: { x: 0, y: 0 },
+        handScale: 1.0,
+        targetHandScale: 1.0, // 目标手围缩放比例
+        moveCompleted: false, // 移动与缩放动画是否完成
+        onComplete: null // 动画完成回调
+      };
+
+      /**
+       * 功能：进入电影感展示模式，执行相机拉近与手串旋转动画。
+       */
+      /**
+       * 功能：瞬间对齐并冻结所有珠子状态，消除插值延迟。
+       */
+      function forceRigidSync() {
+        const plate = document.getElementById('target-plate');
+        if (!plate || activeBeads.length === 0) return;
+
+        const targetRect = plate.getBoundingClientRect();
+        const targetX = targetRect.left + targetRect.width / 2;
+        const targetY = targetRect.top + targetRect.height / 2;
+        const targetRadius = targetRect.width / 2;
+
+        const visualGapFactor = 0.98;
+        let R = activeBeads.lockedR || 100;
+
+        let currentAngle = -Math.PI / 2 + globalRotationOffset;
+        for (let i = 0; i < activeBeads.length; i++) {
+          const bead = activeBeads[i];
+          const next = activeBeads[(i + 1) % activeBeads.length];
+          const nextGapAngle = 2 * Math.asin(Math.min(0.999999, ((bead.radius + next.radius) * visualGapFactor) / (2 * R)));
+
+          const centerAngle = currentAngle;
+          currentAngle += nextGapAngle;
+
+          // 亚像素级精确赋值，不使用 Lerp
+          bead.x = targetX + Math.cos(centerAngle) * R;
+          bead.y = targetY + Math.sin(centerAngle) * R;
+          bead.rotation = centerAngle + Math.PI / 2;
+          
+          // 更新 DOM 元素位置以防万一
+          if (bead.element) {
+            bead.element.style.transform = `translate3d(${bead.x - bead.radius}px, ${bead.y - bead.radius}px, 0) rotate(${bead.rotation}rad)`;
+            // 确保成串后的层级依然遵循反向半径规则
+            if (bead.zIndex) bead.element.style.zIndex = bead.zIndex;
+          }
+        }
+      }
+
+      function enterWorkshopShowcase(onComplete) {
+  // 1. 拦截重复执行 + 无珠子情况
+  if (activeBeads.length === 0) return;
+
+  // 如果已经处于动画状态，则重置起始时间（中断处理）
+  if (workshopShowcaseState.active) {
+    workshopShowcaseState.startTime = performance.now();
+    workshopShowcaseState.onComplete = onComplete;
+    return;
+  }
+
+  // 2. DOM 统一获取
+  const plate = document.getElementById('target-plate');
+  const overlay = document.getElementById('workshop-showcase-overlay');
+  const brandInfo = document.getElementById('showcase-brand-info');
+  const actions = document.getElementById('showcase-actions');
+  const selectorPanel = document.querySelector('.workshop-selector-panel');
+  const toolbar = document.querySelector('.workshop-toolbar');
+  const nav = document.querySelector('.workshop-nav');
+  if (!plate) return;
+
+  // 3. 锁定珠子为刚性整体：在展示模式下，强制珠子成串并锁定为刚性整体
+  isStrung = true;
+  isRigidLocked = true;
+  // 强制同步一次位置，确保动画开始前珠子已对齐
+  forceRigidSync();
+
+  // 4. 初始化展示状态
+  workshopShowcaseState.active = true;
+  workshopShowcaseState.startTime = performance.now();
+  workshopShowcaseState.moveCompleted = false; // 重置完成标志
+  workshopShowcaseState.onComplete = onComplete;
+
+  // 5. 严格执行指令：将底盘几何中心点移动至屏幕下边缘极限位置
+  const rect = plate.getBoundingClientRect();
+  const centerY = rect.top + rect.height / 2;
+  const centerX = rect.left + rect.width / 2;
+  
+  workshopShowcaseState.startPos = { x: 0, y: 0 };
+  workshopShowcaseState.targetPos = { 
+    x: window.innerWidth / 2 - centerX, 
+    y: window.innerHeight - centerY 
+  };
+
+  // 6. 性能优化：添加 will-change
+  plate.style.willChange = 'transform';
+  activeBeads.forEach(b => {
+    if (b.element) b.element.style.willChange = 'transform';
+  });
+
+  // 7. 获取手围 + 强制使用原始尺寸 (1.0x)
+  workshopShowcaseState.targetHandScale = 1.0;
+  workshopShowcaseState.handScale = 1.0; // 初始设为 1.0
+
+  // 8. 基础UI设置
+  plate.style.transition = 'none'; // 动画由 physicsLoop 驱动
+
+  // 隐藏操作按钮
+  if (undoBtn) undoBtn.classList.add('opacity-0');
+  if (captureBtn) captureBtn.classList.add('opacity-0');
+
+  // 显示遮罩层与品牌信息
+  if (overlay) {
+    overlay.classList.remove('hidden');
+    setTimeout(() => {
+      overlay.classList.replace('opacity-0', 'opacity-100');
+      if (brandInfo) {
+        brandInfo.classList.remove('translate-y-4', 'opacity-0');
+        brandInfo.classList.add('translate-y-0', 'opacity-100');
+      }
+      if (actions) {
+        actions.classList.remove('translate-x-4', 'opacity-0');
+        actions.classList.add('translate-x-0', 'opacity-100');
+      }
+    }, 50);
+  }
+
+  // 彻底隐藏面板与导航，防止交互触发显示
+  if (selectorPanel) selectorPanel.classList.add('translate-y-full');
+  if (toolbar) toolbar.classList.add('opacity-0', 'pointer-events-none');
+  if (nav) {
+    nav.classList.add('opacity-0', 'pointer-events-none');
+    // 使用 setTimeout 延迟添加 hidden 类，确保 opacity 动画平滑
+    setTimeout(() => {
+      if (workshopShowcaseState.active) nav.classList.add('hidden');
+    }, 300);
+  }
+}
+
+      /**
+       * 功能：退出电影感展示模式，还原相机视角。
+       */
+      function exitWorkshopShowcase() {
+        if (!workshopShowcaseState.active) return;
+
+        const plate = document.getElementById('target-plate');
+        const overlay = document.getElementById('workshop-showcase-overlay');
+        const brandInfo = document.getElementById('showcase-brand-info');
+        const actions = document.getElementById('showcase-actions');
+        const selectorPanel = document.querySelector('.workshop-selector-panel');
+        const toolbar = document.querySelector('.workshop-toolbar');
+        const nav = document.querySelector('.workshop-nav');
+
+        workshopShowcaseState.active = false;
+        workshopShowcaseState.onComplete = null;
+        isRigidLocked = false;
+
+        // 1. 还原相机视角
+        if (plate) {
+          plate.style.willChange = '';
+          plate.style.transform = 'scale(1.0)';
+          const undoBtn = document.getElementById('btn-undo');
+          if (undoBtn) {
+            undoBtn.classList.remove('opacity-0');
+            undoBtn.style.opacity = '';
+          }
+        }
+
+        // 还原珠子的 will-change
+        activeBeads.forEach(b => {
+          if (b.element) b.element.style.willChange = '';
+        });
+
+        // 2. 隐藏展示层 UI
+        if (overlay) {
+          overlay.classList.remove('opacity-100');
+          overlay.classList.add('opacity-0');
+          if (brandInfo) {
+            brandInfo.classList.add('translate-y-4', 'opacity-0');
+            brandInfo.classList.remove('translate-y-0', 'opacity-100');
+          }
+          if (actions) {
+            actions.classList.add('translate-x-4', 'opacity-0');
+            actions.classList.remove('translate-x-0', 'opacity-100');
+          }
+          setTimeout(() => overlay.classList.add('hidden'), 500);
+        }
+
+        // 3. 还原背景 UI
+        if (selectorPanel) {
+          selectorPanel.classList.remove('translate-y-full');
+          selectorPanel.style.transform = '';
+        }
+        if (toolbar) {
+          toolbar.classList.remove('opacity-0', 'pointer-events-none');
+          toolbar.style.opacity = '1';
+        }
+        if (nav) {
+          nav.classList.remove('opacity-0', 'pointer-events-none', 'hidden');
+          nav.style.opacity = '1';
+        }
+        
+        // 确保面板数据正确渲染
+        renderBeadSidebarAndGrid();
+      }
+
+      /**
+       * 功能：获取工坊页统计显示节点。
+       * 参数：无。
+       * 返回：object|null，返回价格与手围节点；若当前不是工坊页则返回 null。
+       */
+      function getWorkshopMetricElements() {
+        const priceElement = document.getElementById('workshop-price-display');
+        const handElement = document.getElementById('workshop-hand-display');
+        if (!priceElement || !handElement) return null;
+        return { priceElement, handElement };
+      }
+
+      /**
+       * 功能：从商品卡或珠子对象中提取直径与价格元数据。
+       * 参数：source object|HTMLElement，商品卡节点或珠子对象。
+       * 返回：object|null，合法的珠子计量信息。
+       */
+      function extractWorkshopBeadMetricMeta(source) {
+        const candidate = source?.dataset ? source : source?.sourceItem;
+        const directMeta = workshopMetricApi.normalizeWorkshopBeadMeta(source);
+        if (directMeta) return directMeta;
+        if (!candidate) return null;
+
+        const datasetMeta = workshopMetricApi.normalizeWorkshopBeadMeta({
+          diameterMm: candidate.dataset?.beadDiameterMm,
+          priceYuan: candidate.dataset?.beadPrice
+        });
+        if (datasetMeta) return datasetMeta;
+
+        const detailsText = candidate.querySelector('p')?.innerText || '';
+        const diameterMatch = detailsText.match(/([\d.]+)\s*mm/i);
+        const priceMatch = detailsText.match(/¥\s*([\d.]+)/);
+        return workshopMetricApi.normalizeWorkshopBeadMeta({
+          diameterMm: diameterMatch?.[1],
+          priceYuan: priceMatch?.[1]
+        });
+      }
+
+      /**
+       * 功能：根据当前工坊珠子状态重新渲染价格与手围显示。
+       * 参数：无。
+       * 返回：void，结果会同步写入 DOM 与调试状态。
+       */
+      function renderWorkshopMetricDisplay() {
+        const elements = getWorkshopMetricElements();
+        if (!elements) return;
+
+        const metrics = workshopMetricApi.computeWorkshopMetricTotals(
+          activeBeads.map((bead) => extractWorkshopBeadMetricMeta(bead))
+        );
+        const display = workshopMetricApi.buildWorkshopMetricDisplay(metrics, workshopMetricConfig);
+
+        elements.priceElement.textContent = display.priceText;
+        elements.handElement.textContent = display.handText;
+        elements.priceElement.dataset.workshopMetricTone = display.priceTone;
+        elements.handElement.dataset.workshopMetricTone = display.handTone;
+
+        window.__workshopMetricState = {
+          metrics,
+          display,
+          updatedAt: performance.now()
+        };
+        
+        if (beadConfigState.currentColor === '当前使用') {
+          renderBeadSidebarAndGrid();
+        }
+      }
+
+      function removeElement(node) {
+        if (node && node.parentNode) {
+          node.parentNode.removeChild(node);
+        }
+      }
+
+      /**
+       * 功能：返回当前激活设计页的路由键。
+       * 参数：无。
+       * 返回：string|null，工坊或沙盒路由；非设计页返回 null。
+       */
+      function getCurrentDesignRoute() {
+        if (isSandboxRoute()) return '/sandbox';
+        if (isWorkshopRoute()) return '/';
+        return null;
+      }
+
+      /**
+       * 功能：基于数据集提取通用的珠子保存元数据。
+       * 参数：dataset DOMStringMap|object，珠子数据集。
+       * 返回：object，保存所需的通用字段。
+       */
+      function extractBeadSaveMeta(dataset) {
+        const sizeMm = Number.parseFloat(dataset?.beadDiameterMm || '');
+        const priceYuan = Number.parseFloat(dataset?.beadPrice || '');
+        return {
+          code: dataset?.beadCode || dataset?.beadName || '',
+          name: dataset?.beadName || '珠子',
+          type: dataset?.beadType || 'round-bead',
+          color: dataset?.beadColor || 'unknown',
+          material: dataset?.beadMaterial || 'unknown',
+          sizeMm: Number.isFinite(sizeMm) ? sizeMm : null,
+          priceYuan: Number.isFinite(priceYuan) ? priceYuan : null,
+          imageSrc: dataset?.beadImg || '',
+          customText: dataset?.beadCustomText || '',
+          customPattern: dataset?.beadCustomPattern || ''
+        };
+      }
+
+      /**
+       * 功能：根据珠子编码在当前页面中回查对应商品卡。
+       * 参数：code string，珠子编码；route string，目标路由。
+       * 返回：HTMLElement|null，匹配的商品卡节点或 null。
+       */
+      function findSourceItemByCode(code, route) {
+        if (!code) return null;
+        const selector = route === '/sandbox' ? '.sandbox-bead-item' : '.bead-item';
+        return document.querySelector(`${selector}[data-bead-code="${code}"]`) || null;
+      }
+
+      /**
+       * 功能：将工坊当前珠子状态序列化为可保存的标准结构。
+       * 参数：无。
+       * 返回：Array，工坊珠子保存数组。
+       */
+      function serializeWorkshopBeads() {
+        const plate = document.getElementById('target-plate');
+        const plateRect = plate?.getBoundingClientRect();
+        const width = plateRect?.width || 1;
+        const height = plateRect?.height || 1;
+        const left = plateRect?.left || 0;
+        const top = plateRect?.top || 0;
+
+        return activeBeads.map((bead, index) => {
+          const meta = extractBeadSaveMeta(bead.sourceItem?.dataset || {});
+          return {
+            id: index + 1,
+            code: meta.code,
+            name: meta.name,
+            type: meta.type,
+            color: meta.color,
+            sizeMm: bead.diameterMm ?? meta.sizeMm,
+            position: {
+              x: Number((bead.x - left).toFixed(2)),
+              y: Number((bead.y - top).toFixed(2)),
+              z: bead.zIndex || 40
+            },
+            status: {
+              isDragging: bead.isDragging === true,
+              inPlate: bead.inPlate === true,
+              isStrung: isStrung === true
+            },
+            positionRatio: {
+              x: Number(((bead.x - left) / width).toFixed(4)),
+              y: Number(((bead.y - top) / height).toFixed(4))
+            },
+            rotationDeg: 0,
+            material: meta.material,
+            imageSrc: meta.imageSrc || bead.element?.src || '',
+            custom: {
+              text: meta.customText,
+              pattern: meta.customPattern
+            },
+            attributes: {
+              diameterMm: bead.diameterMm ?? meta.sizeMm,
+              priceYuan: bead.priceYuan ?? meta.priceYuan,
+              sourceRoute: '/',
+              arrangementMode: isStrung ? 'strung' : 'free',
+              inPlate: bead.inPlate === true
+            }
+          };
+        });
+      }
+
+      /**
+       * 功能：将沙盒当前珠子状态序列化为可保存的标准结构。
+       * 参数：无。
+       * 返回：Array，沙盒珠子保存数组。
+       */
+      function serializeSandboxBeads() {
+        const elements = getSandboxElements();
+        const layerRect = elements?.beadLayer?.getBoundingClientRect();
+        const width = layerRect?.width || 1;
+        const height = layerRect?.height || 1;
+
+        return sandboxState.beads.map((bead, index) => {
+          const slot = getSandboxSlot(bead.slotIndex);
+          const sourceItem = findSourceItemByCode(bead.code, '/sandbox');
+          const meta = extractBeadSaveMeta(sourceItem?.dataset || {});
+          return {
+            id: bead.id ?? index + 1,
+            code: bead.code || meta.code,
+            name: bead.name || meta.name,
+            type: bead.type || meta.type,
+            color: bead.color || meta.color,
+            sizeMm: bead.sizeMm ?? meta.sizeMm,
+            position: {
+              x: Number((slot?.x || 0).toFixed(2)),
+              y: Number((slot?.y || 0).toFixed(2)),
+              z: 40
+            },
+            status: {
+              isDragging: false,
+              inPlate: true,
+              arrangementMode: 'slot-grid'
+            },
+            positionRatio: {
+              x: Number((((slot?.x || 0) / width) || 0).toFixed(4)),
+              y: Number((((slot?.y || 0) / height) || 0).toFixed(4))
+            },
+            slotIndex: bead.slotIndex,
+            rotationDeg: 0,
+            material: bead.material || meta.material,
+            imageSrc: bead.imgSrc || bead.element?.src || meta.imageSrc,
+            custom: {
+              text: bead.customText || meta.customText,
+              pattern: bead.customPattern || meta.customPattern
+            },
+            attributes: {
+              diameterMm: bead.sizeMm ?? meta.sizeMm,
+              priceYuan: bead.priceYuan ?? meta.priceYuan,
+              sourceRoute: '/sandbox',
+              arrangementMode: 'slot-grid',
+              inPlate: true
+            }
+          };
+        });
+      }
+
+      /**
+       * 功能：构建当前设计页的完整保存记录。
+       * 参数：无。
+       * 返回：object|null，设计记录或 null。
+       */
+      function buildCurrentDesignRecord() {
+        if (!designSaveApi) return null;
+        const route = getCurrentDesignRoute();
+        if (!route) return null;
+
+        const beads = route === '/sandbox' ? serializeSandboxBeads() : serializeWorkshopBeads();
+        return designSaveApi.createDesignRecord({
+          route,
+          beads
+        });
+      }
+
+      /**
+       * 功能：设置保存按钮的禁用态与加载文案，避免重复点击。
+       * 参数：saving boolean，当前是否处于保存中。
+       * 返回：void，仅更新按钮状态。
+       */
+      function setSaveButtonLoading(saving) {
+        const button = getCurrentSaveButton();
+        if (!button) return;
+        button.disabled = saving;
+        button.classList.toggle('opacity-60', saving);
+        button.classList.toggle('cursor-not-allowed', saving);
+        button.dataset.saving = saving ? 'true' : 'false';
+        button.title = saving ? '正在保存设计' : '保存设计';
+      }
+
+      /**
+       * 功能：在设计区域右下角显示非侵入式保存结果提示。
+       * 参数：record object，已保存的设计记录。
+       * 返回：void，仅创建并更新提示层。
+       */
+      function showDesignSaveToast(record) {
+        if (!record) return;
+
+        const hero = document.querySelector('.workshop-hero');
+        if (!hero) {
+          showToast(`已保存 ${record.beadCount} 颗珠子`);
+          return;
+        }
+
+        let toast = document.getElementById('design-save-toast');
+        if (!toast) {
+          toast = document.createElement('div');
+          toast.id = 'design-save-toast';
+          toast.className = 'absolute right-4 bottom-4 max-w-[220px] rounded-2xl bg-white/95 text-zen-text-dark shadow-lg border border-gray-200 px-4 py-3 text-[11px] leading-5 z-20 transition-opacity duration-300 pointer-events-none';
+          hero.appendChild(toast);
+        } else if (toast.parentNode !== hero) {
+          hero.appendChild(toast);
+        }
+
+        toast.innerHTML = `
+          <div class="font-semibold text-zen-dark">保存成功</div>
+          <div class="mt-1 text-zen-text-muted">数量：${record.beadCount} 颗</div>
+          <div class="text-zen-text-muted">名称：${record.beadNameSummary || '暂无'}</div>
+          <div class="text-zen-text-muted">时间：${designSaveApi.formatDesignTimestamp(record.updatedAt)}</div>
+        `;
+        toast.style.opacity = '1';
+
+        clearTimeout(showDesignSaveToast.timerId);
+        showDesignSaveToast.timerId = setTimeout(() => {
+          if (toast) {
+            toast.style.opacity = '0';
+          }
+        }, 2600);
+      }
+
+      /**
+       * 功能：将工坊保存记录恢复为当前页面中的珠子状态。
+       * 参数：record object，待恢复的设计记录。
+       * 返回：void，会重建珠子 DOM 并同步统计。
+       */
+      function applyWorkshopSavedRecord(record) {
+        const plate = document.getElementById('target-plate');
+        if (!plate) return;
+
+        // 还原容器
+        if (typeof ContainerManager !== 'undefined' && typeof record?.containerIndex === 'number') {
+          ContainerManager.setCurrentIndex(record.containerIndex);
+        }
+
+        resetTransientBeadState();
+        const plateRect = plate.getBoundingClientRect();
+        const width = plateRect.width || 1;
+        const height = plateRect.height || 1;
+        const arrangementMode = record?.beads?.[0]?.attributes?.arrangementMode || 'free';
+
+        (record?.beads || []).forEach((savedBead) => {
+          const sourceItem = findSourceItemByCode(savedBead.code, '/');
+          const diameterMm = savedBead?.attributes?.diameterMm ?? savedBead?.sizeMm ?? null;
+          const pixelSize = getBeadPixelSize(diameterMm);
+          const beadRadius = pixelSize / 2;
+
+          // 计算 zIndex 保持一致
+          const baseZIndex = 40;
+          const zIndexOffset = Math.floor(beadRadius / 2);
+          const zIndex = Math.max(10, baseZIndex - zIndexOffset);
+
+          const bead = {
+            element: null,
+            x: plateRect.left + (Number.isFinite(savedBead.positionRatio?.x) ? savedBead.positionRatio.x * width : savedBead.position?.x || width / 2),
+            y: plateRect.top + (Number.isFinite(savedBead.positionRatio?.y) ? savedBead.positionRatio.y * height : savedBead.position?.y || height / 2),
+            vx: 0,
+            vy: 0,
+            radius: beadRadius,
+            bounceFactor: 0.8,
+            inPlate: savedBead?.attributes?.inPlate !== false,
+            startX: plateRect.left + width / 2,
+            startY: plateRect.top + height / 2,
+            isDragging: false,
+            sourceItem,
+            diameterMm: diameterMm,
+            priceYuan: savedBead?.attributes?.priceYuan ?? null,
+            zIndex: zIndex
+          };
+
+          const beadElement = document.createElement('img');
+          beadElement.crossOrigin = "Anonymous";
+          beadElement.src = savedBead.imageSrc || sourceItem?.dataset?.beadImg || '';
+          beadElement.alt = savedBead.name || '珠子';
+          beadElement.className = 'absolute object-contain rounded-full drop-shadow-xl transition-opacity transition-transform pointer-events-auto';
+          beadElement.style.zIndex = zIndex;
+          beadElement.style.width = `${pixelSize}px`;
+          beadElement.style.height = `${pixelSize}px`;
+          beadElement.dataset.beadOverlay = 'workshop';
+          beadElement.draggable = false;
+          beadElement.style.touchAction = 'none';
+          beadElement.style.left = `${bead.x - bead.radius}px`;
+          beadElement.style.top = `${bead.y - bead.radius}px`;
+          
+          const beadsContainer = document.getElementById('plate-beads-container');
+          if (beadsContainer) {
+            beadsContainer.appendChild(beadElement);
+          } else {
+            document.body.appendChild(beadElement);
+          }
+          bead.element = beadElement;
+          
+          activeBeads.push(bead);
+        });
+
+        isStrung = arrangementMode === 'strung';
+        const countSpan = document.getElementById('bead-count');
+        if (countSpan) {
+          countSpan.innerText = String(activeBeads.length);
+        }
+        const stringBtn = document.getElementById('btn-string-beads');
+        if (stringBtn) {
+          stringBtn.innerText = isStrung ? '解开盘珠' : '收藏成串';
+        }
+        renderWorkshopMetricDisplay();
+        updateUndoButtonState();
+      }
+
+      /**
+       * 功能：将沙盒保存记录恢复为当前页面中的点位珠子布局。
+       * 参数：record object，待恢复的设计记录。
+       * 返回：void，会重建点位珠子并刷新统计。
+       */
+      function applySandboxSavedRecord(record) {
+        // 还原容器
+        if (typeof ContainerManager !== 'undefined' && typeof record?.containerIndex === 'number') {
+          ContainerManager.setCurrentIndex(record.containerIndex);
+        }
+
+        resetSandboxState(true);
+        const nextSnapshot = (record?.beads || []).map((savedBead, index) => ({
+          id: savedBead.id ?? index + 1,
+          code: savedBead.code || '',
+          imgSrc: savedBead.imageSrc || '',
+          name: savedBead.name || `珠子${index + 1}`,
+          slotIndex: Number.isInteger(savedBead.slotIndex) ? savedBead.slotIndex : index,
+          type: savedBead.type || 'round-bead',
+          color: savedBead.color || 'unknown',
+          material: savedBead.material || 'unknown',
+          sizeMm: savedBead.sizeMm ?? savedBead?.attributes?.diameterMm ?? null,
+          priceYuan: savedBead?.attributes?.priceYuan ?? null,
+          customText: savedBead?.custom?.text || '',
+          customPattern: savedBead?.custom?.pattern || ''
+        }));
+
+        restoreSandboxSnapshot(nextSnapshot);
+        sandboxState.addedBeadIds = nextSnapshot.map((item) => item.id);
+        updateUndoButtonState();
+      }
+
+      /**
+       * 功能：尝试从本地缓存或后端读取最近保存记录，并恢复到当前设计页。
+       * 参数：route string，目标设计路由。
+       * 返回：Promise<void>，恢复流程完成后 resolve。
+       */
+      async function restoreLatestDesignForRoute(route) {
+        if (!designSaveApi || !route || designSaveState.restoringRoutes.has(route)) {
+          return;
+        }
+
+        const hasExistingBeads = route === '/sandbox' ? sandboxState.beads.length > 0 : activeBeads.length > 0;
+        if (hasExistingBeads) {
+          return;
+        }
+
+        designSaveState.restoringRoutes.add(route);
+        try {
+          const pendingRecordId = window.sessionStorage.getItem('zen-design-open-record-id') || '';
+          let record = null;
+          
+          if (pendingRecordId) {
+            // 优先尝试从本地缓存找
+            record = designSaveApi.getCachedRecords(window.localStorage).find((item) => item.id === pendingRecordId && item.route === route) || null;
+            // 如果本地缓存没有，可能来自灵感页公开设计，需要从后端拉取
+            if (!record) {
+              const apiBase = window.__ZHUZI_API_BASE__ || ((typeof BeadConfigRuntime !== 'undefined' && BeadConfigRuntime.resolveEndpoint)
+                ? BeadConfigRuntime.resolveEndpoint().replace(/\/api\/beads\/config$/, '')
+                : 'http://127.0.0.1:8081');
+              const response = await fetch(`${apiBase}/api/designs/${pendingRecordId}`);
+              if (response.ok) {
+                const data = await response.json();
+                record = data.design;
+              }
+            }
+          } else {
+            record = designSaveApi.getLatestCachedRecord(window.localStorage, route);
+          }
+
+          if (!record && !pendingRecordId) {
+            record = await designSaveApi.fetchLatestDesign({
+              route,
+              fetchImpl: window.fetch.bind(window),
+              timeoutMs: 5000 
+            });
+            if (record) {
+              designSaveApi.upsertCachedRecord(window.localStorage, record);
+            }
+          }
+
+          if (!record) {
+            return;
+          }
+
+          if (route === '/sandbox') {
+            applySandboxSavedRecord(record);
+          } else {
+            applyWorkshopSavedRecord(record);
+          }
+          if (pendingRecordId === record.id) {
+            window.sessionStorage.removeItem('zen-design-open-record-id');
+          }
+          designSaveState.lastSavedRecord = record;
+        } catch (error) {
+          // 恢复失败时保留空白态，不阻塞页面使用
+        } finally {
+          designSaveState.restoringRoutes.delete(route);
+        }
+      }
+
+      /**
+       * 功能：将当前设计捕获并下载为透明 PNG 图片。
+       */
+      async function downloadDesignImage() {
+        const route = getCurrentDesignRoute();
+        const beads = route === '/sandbox' ? serializeSandboxBeads() : serializeWorkshopBeads();
+        
+        if (!beads || beads.length === 0) {
+          showToast('当前还没有珠子，无法拍照');
+          return;
+        }
+
+        const plate = document.getElementById('target-plate');
+        
+        // 需要隐藏的 UI 元素选择器
+        const uiSelectors = [
+          'header',
+          '.workshop-toolbar',
+          '.workshop-selector-panel',
+          '#showcase-actions',
+          '#btn-undo',
+          '.workshop-nav'
+        ];
+
+        // 记录原始 body 样式以恢复
+        const originalOverflow = document.body.style.overflow;
+        const originalHeight = document.body.style.height;
+
+        try {
+          // 1. 锁定页面与动画循环，确保拍照瞬间是静态的
+          document.body.style.overflow = 'hidden';
+          document.body.style.height = '100vh';
+          if (typeof animationFrameId !== 'undefined') {
+            cancelAnimationFrame(animationFrameId);
+          }
+
+          // 关键修复：强制将所有珠子的 CSS transition 设置为 none，防止隐藏 UI 导致的意外位移动画
+          activeBeads.forEach(bead => {
+            if (bead.element) {
+              bead.element.style.transition = 'none';
+              // 同时固定当前 transform，防止样式抖动
+              const currentTransform = window.getComputedStyle(bead.element).transform;
+              bead.element.style.transform = currentTransform;
+            }
+          });
+          if (plate) plate.style.transition = 'none';
+
+          // 2. 隐藏 UI
+          uiSelectors.forEach(selector => {
+            const el = document.querySelector(selector);
+            if (el) el.classList.add('capture-ui-hidden');
+          });
+
+          // 3. 确保珠子状态稳定
+          if (isStrung) {
+            isRigidLocked = true;
+            forceRigidSync();
+            await new Promise(r => requestAnimationFrame(() => setTimeout(r, 16)));
+          }
+
+          // 4. 显示相机快门闪烁效果
+          let flash = document.getElementById('camera-flash-overlay');
+          if (!flash) {
+            flash = document.createElement('div');
+            flash.id = 'camera-flash-overlay';
+            flash.className = 'camera-flash';
+            document.body.appendChild(flash);
+          }
+          flash.classList.remove('active');
+          void flash.offsetWidth; 
+          flash.classList.add('active');
+
+          showToast('正在生成设计照片...');
+          
+          // 等待 UI 隐藏动画完成，确保在 Canvas 捕获前画面已稳定
+          await new Promise(r => setTimeout(r, 350));
+
+          const dataUrl = await captureDesignImage(beads);
+          const link = document.createElement('a');
+          link.href = dataUrl;
+          link.download = `zhuzi-design-${new Date().getTime()}.png`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          
+          showToast('设计照片已保存');
+        } catch (error) {
+          console.error('Capture error:', error);
+          showToast('生成照片失败，请重试');
+        } finally {
+          // 5. 恢复 UI、页面状态、珠子样式与动画循环
+          uiSelectors.forEach(selector => {
+            const el = document.querySelector(selector);
+            if (el) el.classList.remove('capture-ui-hidden');
+          });
+          document.body.style.overflow = originalOverflow;
+          document.body.style.height = originalHeight;
+
+          // 关键修复：恢复珠子的 transition 样式，防止保存后样式僵死
+          activeBeads.forEach(bead => {
+            if (bead.element) {
+              bead.element.style.transition = '';
+              // 恢复 transform 为 physicsLoop 预期的格式，以便后续动画正常衔接
+              if (bead.rotation !== undefined) {
+                bead.element.style.transform = `scale(1) rotate(${bead.rotation}rad)`;
+              } else {
+                bead.element.style.transform = '';
+              }
+            }
+          });
+          if (plate) plate.style.transition = '';
+          
+          // 恢复物理引擎循环
+          if (typeof physicsLoop === 'function') {
+            animationFrameId = requestAnimationFrame(physicsLoop);
+          }
+        }
+      }
+
+      /**
+       * 功能：将当前设计视图渲染到 Canvas 并导出为图片 DataURL。
+       */
+      async function captureDesignImage(beads) {
+        const route = getCurrentDesignRoute();
+        const sourceBeads = route === '/sandbox' ? sandboxState.beads : activeBeads;
+        if (!Array.isArray(sourceBeads) || sourceBeads.length === 0) return '';
+
+        // 1. 创建固定尺寸的正方形画布 (预览图建议 512x512 保证清晰度)
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // 2. 绘制背景底色 (匹配图三的浅灰色调)
+        ctx.fillStyle = '#f5f5f5'; 
+        ctx.fillRect(0, 0, size, size);
+
+        // 3. 计算珠子群组的边界框 (Bounding Box)
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        
+        const staticBeads = sourceBeads.map(b => {
+          if (!b.element) return null;
+          
+          // 关键修复：统一使用物理直径计算像素大小，不再依赖受 CSS 变换影响的 getBoundingClientRect
+          const diameterMm = b.diameterMm || 6;
+          const pixelSize = getInPlateBeadPixelSize(diameterMm);
+          const r = pixelSize / 2;
+          
+          const rect = b.element.getBoundingClientRect();
+          const centerX = rect.left + rect.width / 2;
+          const centerY = rect.top + rect.height / 2;
+
+          minX = Math.min(minX, centerX - r);
+          minY = Math.min(minY, centerY - r);
+          maxX = Math.max(maxX, centerX + r);
+          maxY = Math.max(maxY, centerY + r);
+
+          return {
+            cx: centerX,
+            cy: centerY,
+            r: r,
+            rotation: b.rotation || 0,
+            src: b.element.src
+          };
+        }).filter(Boolean);
+
+        if (staticBeads.length === 0) return '';
+
+        // 4. 计算自适应缩放比例 (Auto Zoom)
+        // 目标：将珠子群组缩放到占据画布 85% 的区域
+        const groupWidth = maxX - minX;
+        const groupHeight = maxY - minY;
+        const groupCenterX = (minX + maxX) / 2;
+        const groupCenterY = (minY + maxY) / 2;
+
+        const targetPadding = 0.85; // 预留 15% 的安全边距
+        const scale = Math.min(
+          (size * targetPadding) / groupWidth,
+          (size * targetPadding) / groupHeight
+        );
+
+        // 5. 居中并按比例绘制珠子 (移除容器背景)
+        for (const bead of staticBeads) {
+          await new Promise((resolve) => {
+            const img = new Image();
+            if (!bead.src.startsWith('data:') && !bead.src.startsWith('blob:')) {
+              img.crossOrigin = 'anonymous';
+            }
+            img.onload = () => {
+              ctx.save();
+              // 将坐标平移到画布中心，并应用相对于群组中心的偏移缩放
+              const drawX = (size / 2) + (bead.cx - groupCenterX) * scale;
+              const drawY = (size / 2) + (bead.cy - groupCenterY) * scale;
+              const drawR = bead.r * scale;
+
+              ctx.translate(drawX, drawY);
+              ctx.rotate(bead.rotation);
+              ctx.drawImage(img, -drawR, -drawR, drawR * 2, drawR * 2);
+              ctx.restore();
+              resolve();
+            };
+            img.onerror = resolve;
+            img.src = bead.src;
+          });
+        }
+
+        return canvas.toDataURL('image/png');
+      }
+
+      /**
+       * 功能：构建当前设计页的完整保存记录。
+       * 参数：options object，包含自定义 designName 和 coverImage。
+       * 返回：object|null，设计记录或 null。
+       */
+      function buildCurrentDesignRecord(options = {}) {
+        if (!designSaveApi) return null;
+        const route = getCurrentDesignRoute();
+        if (!route) return null;
+
+        const beads = route === '/sandbox' ? serializeSandboxBeads() : serializeWorkshopBeads();
+        const containerIndex = (typeof ContainerManager !== 'undefined') ? ContainerManager.getCurrentIndex() : 0;
+
+        const record = designSaveApi.createDesignRecord({
+          route,
+          beads,
+          designName: options.designName,
+          containerIndex: containerIndex
+        });
+        
+        if (options.coverImage) {
+          record.coverImage = options.coverImage;
+        }
+        
+        return record;
+      }
+
+      /**
+       * 功能：显示保存设计名字的弹窗。
+       */
+      function promptSaveDesignName() {
+        if (designSaveState.saving) return;
+        
+        // 检查登录状态
+        if (!isUserLoggedIn()) {
+          showToast('请先登录后再保存设计');
+          setTimeout(() => {
+            window.location.hash = '/login';
+          }, 1000);
+          return;
+        }
+
+        const route = getCurrentDesignRoute();
+        const beads = route === '/sandbox' ? serializeSandboxBeads() : serializeWorkshopBeads();
+        
+        if (!beads || beads.length === 0) {
+          showToast('当前还没有珠子，先添加后再保存');
+          return;
+        }
+
+        // 工坊页额外校验是否已成串
+        if (route === '/' && typeof isStrung !== 'undefined' && !isStrung) {
+          showToast('请先收拢成串再保存方案!');
+          return;
+        }
+
+        const modal = document.getElementById('save-design-modal');
+        const content = document.getElementById('save-design-modal-content');
+        const input = document.getElementById('design-name-input');
+        
+        if (!modal || !content || !input) return;
+
+        // 仅绑定一次键盘事件
+        if (!input.dataset.bound) {
+          input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+              saveCurrentDesignWithCapture(input.value.trim());
+            }
+          });
+          input.dataset.bound = "true";
+        }
+
+        // 设置默认名字
+        const beadNames = Array.isArray(beads) ? beads.map(b => b.name) : [];
+        const defaultName = designSaveApi.buildDesignName(route, beadNames, new Date().toISOString());
+        input.value = '';
+        input.placeholder = defaultName;
+
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+          content.classList.remove('scale-95', 'opacity-0');
+          content.classList.add('scale-100', 'opacity-100');
+          input.focus();
+        }, 10);
+      }
+
+      /**
+       * 功能：开启保存设计模态框，并自动填充建议名称。
+       */
+      function closeSaveDesignModal() {
+        const modal = document.getElementById('save-design-modal');
+        const content = document.getElementById('save-design-modal-content');
+        if (!modal || !content) return;
+
+        content.classList.remove('scale-100', 'opacity-100');
+        content.classList.add('scale-95', 'opacity-0');
+        setTimeout(() => {
+          modal.classList.add('hidden');
+        }, 300);
+      }
+
+      /**
+       * 功能：验证珠子快照数据的完整性和准确性（单元测试辅助）。
+       * 参数：beads Array，待验证的珠子数组。
+       * 返回：boolean，验证是否通过。
+       */
+      function verifyBeadSnapshotData(beads) {
+        if (!Array.isArray(beads)) return false;
+        return beads.every(b => (
+          b.id && b.code && b.type && 
+          b.position && typeof b.position.x === 'number' && typeof b.position.y === 'number' &&
+          b.status && typeof b.status.inPlate === 'boolean'
+        ));
+      }
+
+      async function saveCurrentDesignWithCapture(designName) {
+        if (!designSaveApi || designSaveState.saving) return;
+
+        designSaveState.saving = true;
+        setSaveButtonLoading(true);
+        closeSaveDesignModal();
+
+        try {
+          const startTime = performance.now();
+          const route = getCurrentDesignRoute();
+          const beads = route === '/sandbox' ? serializeSandboxBeads() : serializeWorkshopBeads();
+          
+          // 单元测试校验：快照数据完整性
+          if (!verifyBeadSnapshotData(beads)) {
+            throw new Error('快照数据校验未通过');
+          }
+          
+          // 生成快照快照图片（含背景）
+          const coverImage = await captureDesignImage(beads);
+          
+          const record = buildCurrentDesignRecord({
+            designName: designName || document.getElementById('design-name-input').placeholder,
+            coverImage
+          });
+
+          const result = await designSaveApi.persistDesignRecord({
+            record,
+            fetchImpl: window.fetch.bind(window),
+            timeoutMs: 10000, // 增加超时时间至 10 秒，DataURL 图片数据较大
+            retries: 2,
+            retryDelayMs: 200
+          });
+          
+          const duration = performance.now() - startTime;
+          console.log(`[DesignSave] Snapshot & Persistence completed in ${duration.toFixed(2)}ms`);
+          
+          const savedRecord = result?.design || record;
+          designSaveApi.upsertCachedRecord(window.localStorage, savedRecord);
+          designSaveState.records = designSaveApi.getCachedRecords(window.localStorage);
+          designSaveState.lastSavedRecord = savedRecord;
+          showDesignSaveToast(savedRecord);
+          
+          window.dispatchEvent(new CustomEvent('designs:records-updated', {
+            detail: { record: savedRecord }
+          }));
+        } catch (error) {
+          showToast(error?.message || '保存失败，请检查网络后重试');
+        } finally {
+          designSaveState.saving = false;
+          setSaveButtonLoading(false);
+        }
+      }
+
+      /**
+       * 功能：将当前设计保存到后端，并同步本地缓存和提示信息。
+       * 参数：无。
+       * 返回：Promise<void>，保存结束后 resolve。
+       */
+      async function saveCurrentDesign() {
+        promptSaveDesignName();
+      }
+
+      /**
+       * 功能：在网络恢复后补偿发送离线缓存中的待重试设计记录。
+       * 参数：无。
+       * 返回：Promise<void>，补偿流程完成后 resolve。
+       */
+      async function flushPendingDesignSaves() {
+        if (!designSaveApi || designSaveState.saving) return;
+
+        const queue = designSaveApi.getPendingQueue(window.localStorage);
+        if (!Array.isArray(queue) || queue.length === 0) {
+          return;
+        }
+
+        const remained = [];
+        for (const record of queue) {
+          try {
+            const result = await designSaveApi.persistDesignRecord({
+              record,
+              fetchImpl: window.fetch.bind(window),
+              timeoutMs: 180,
+              retries: 1,
+              retryDelayMs: 70
+            });
+            designSaveApi.upsertCachedRecord(window.localStorage, result?.design || record);
+          } catch (error) {
+            remained.push(record);
+          }
+        }
+
+        designSaveApi.setPendingQueue(window.localStorage, remained);
+      }
+
+      /**
+       * 功能：对动态渲染的文本内容进行 HTML 转义，避免插入意外标签。
+       * 参数：value string，待转义文本。
+       * 返回：string，安全的 HTML 文本。
+       */
+      function escapeHtml(value) {
+        return String(value ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      /**
+       * 功能：将服务端设计记录同步写回本地缓存，并刷新内存态。
+       * 参数：records Array，设计记录数组。
+       * 返回：Array，规范化后的记录数组。
+       */
+      function syncCachedDesignRecords(records) {
+        if (!designSaveApi) return [];
+        const latestByRoute = {};
+        designSaveApi.sortDesignRecords(records).forEach((record) => {
+          if (record?.route && !latestByRoute[record.route]) {
+            latestByRoute[record.route] = record.id;
+          }
+        });
+        designSaveApi.writeCacheState(window.localStorage, {
+          records,
+          latestByRoute
+        });
+        designSaveState.records = designSaveApi.getCachedRecords(window.localStorage);
+        return designSaveState.records;
+      }
+
+      /**
+       * 功能：读取设计记录列表，优先使用缓存并在后台尝试同步最新服务端数据。
+       * 参数：无。
+       * 返回：Promise<Array>，当前可用的设计记录列表。
+       */
+      async function loadDesignRecords() {
+        if (!designSaveApi) return [];
+
+        const cachedRecords = designSaveApi.getCachedRecords(window.localStorage);
+        designSaveState.records = cachedRecords;
+        try {
+          const remoteRecords = await designSaveApi.fetchDesignRecords({
+            fetchImpl: window.fetch.bind(window),
+            timeoutMs: 5000 // 增加超时时间至 5 秒
+          });
+          if (remoteRecords.length > 0 || cachedRecords.length === 0) {
+            return syncCachedDesignRecords(remoteRecords);
+          }
+        } catch (error) {
+          return cachedRecords;
+        }
+
+        return cachedRecords;
+      }
+
+      /**
+       * 功能：根据设计记录生成“我的设计”页面卡片 HTML。
+       * 参数：record object，设计记录。
+       * 返回：string，卡片 HTML 字符串。
+       */
+      function createDesignRecordCardMarkup(record) {
+        const coverImage = record?.coverImage
+          ? `<img class="w-full h-full object-contain" src="${escapeHtml(record.coverImage)}" alt="${escapeHtml(record.designName)}" />`
+          : `<div class="w-full h-full flex items-center justify-center text-center text-[10px] text-zen-text-muted px-4">${escapeHtml(record?.beadNameSummary || '暂无预览')}</div>`;
+
+        const isPublic = record?.isPublic === true;
+        const publicBtnClass = isPublic ? 'text-zen-orange' : 'text-zen-dark';
+        const publicIcon = isPublic 
+          ? `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>`
+          : `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path></svg>`;
+
+        return `
+          <div class="aspect-square bg-white rounded-2xl overflow-hidden flex flex-col relative shadow-sm border border-gray-100" data-design-record-id="${escapeHtml(record.id)}">
+            <div class="relative flex-1 bg-[#f5f5f5] overflow-hidden">
+              ${coverImage}
+              <div class="absolute top-2 right-2 flex flex-col gap-1.5">
+                <button type="button" data-action="toggle-public" data-design-record-id="${escapeHtml(record.id)}" class="w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center ${publicBtnClass} shadow-sm active:scale-95 transition-transform" title="${isPublic ? '取消公开' : '公开设计'}">
+                  ${publicIcon}
+                </button>
+                <button type="button" data-action="delete-design" data-design-record-id="${escapeHtml(record.id)}" class="w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center text-red-400 shadow-sm active:scale-95 transition-transform" title="删除设计">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path d="M6 18L18 6M6 6l12 12" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            <div class="px-4 py-3 bg-white border-t border-gray-50">
+              <h3 class="font-serif text-sm font-bold text-zen-dark truncate">${escapeHtml(record?.designName || '未命名设计')}</h3>
+            </div>
+          </div>
+        `;
+      }
+
+      /**
+       * 功能：按搜索条件渲染“我的设计”页面中的动态设计记录列表。
+       * 参数：records Array，可选设计记录数组。
+       * 返回：void，仅刷新页面中的记录卡片与空状态。
+       */
+      function renderDesignsPage(records = null) {
+        if (document.body.getAttribute('data-route') !== '/designs' || !designSaveApi) {
+          return;
+        }
+
+        const grid = document.getElementById('designs-record-grid');
+        const emptyState = document.getElementById('designs-empty-state');
+        const loginPrompt = document.getElementById('designs-login-prompt');
+        const searchInput = document.getElementById('design-search-input');
+        const createEntry = document.getElementById('designs-create-entry');
+        if (!grid || !emptyState || !createEntry || !loginPrompt) {
+          return;
+        }
+
+        // 检查登录状态
+        if (!isUserLoggedIn()) {
+          grid.classList.add('hidden');
+          emptyState.classList.add('hidden');
+          loginPrompt.classList.remove('hidden');
+          return;
+        }
+
+        grid.classList.remove('hidden');
+        loginPrompt.classList.add('hidden');
+
+        const keyword = searchInput?.value?.trim().toLowerCase() || '';
+        const sourceRecords = Array.isArray(records) ? records : (designSaveState.records || []);
+        const filteredRecords = sourceRecords.filter((record) => {
+          if (!keyword) return true;
+          return [
+            record?.designName,
+            record?.beadNameSummary,
+            record?.updatedAt,
+            record?.routeLabel
+          ].some((value) => String(value || '').toLowerCase().includes(keyword));
+        });
+
+        grid.innerHTML = createEntry.outerHTML + filteredRecords.map(createDesignRecordCardMarkup).join('');
+        emptyState.classList.toggle('hidden', filteredRecords.length > 0);
+      }
+
+      /**
+       * 功能：在灵感页面渲染公开的设计师款。
+       * 参数：records Array，公开设计记录列表。
+       */
+      function renderInspirationPage(records = []) {
+        if (document.body.getAttribute('data-route') !== '/inspiration') return;
+
+        const grid = document.getElementById('inspiration-content-grid');
+        const emptyState = document.getElementById('inspiration-empty-state');
+        if (!grid || !emptyState) return;
+
+        if (!records || records.length === 0) {
+          grid.innerHTML = '';
+          emptyState.classList.remove('hidden');
+          return;
+        }
+
+        emptyState.classList.add('hidden');
+        grid.innerHTML = records.map(record => {
+          const coverImage = record?.coverImage
+            ? `<img class="w-full h-full object-contain" src="${escapeHtml(record.coverImage)}" alt="${escapeHtml(record.designName)}" />`
+            : `<div class="w-full h-full flex items-center justify-center text-center text-[10px] text-zen-text-muted px-4">${escapeHtml(record?.beadNameSummary || '暂无预览')}</div>`;
+
+          return `
+            <div class="aspect-square bg-white rounded-2xl overflow-hidden flex flex-col relative shadow-sm border border-gray-100" data-design-record-id="${escapeHtml(record.id)}" data-route="${escapeHtml(record.route || '/')}">
+              <div class="relative flex-1 bg-[#f5f5f5] overflow-hidden">
+                ${coverImage}
+                <div class="absolute top-2 right-2">
+                  <button type="button" data-action="open-design" data-design-record-id="${escapeHtml(record.id)}" class="w-7 h-7 rounded-full bg-white/90 backdrop-blur-sm flex items-center justify-center text-zen-dark shadow-sm active:scale-95 transition-transform" title="查看详情">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="px-3 py-2 bg-white border-t border-gray-50">
+                <h3 class="font-serif text-xs font-bold text-zen-dark truncate">${escapeHtml(record?.designName || '未命名设计')}</h3>
+                <div class="text-[9px] text-zen-text-muted mt-0.5 truncate">${escapeHtml(record?.routeLabel || '工坊设计')}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      /**
+       * 功能：加载并显示灵感页面的公开设计。
+       */
+      async function loadPublicDesigns() {
+        try {
+          const apiBase = window.__ZHUZI_API_BASE__ || ((typeof BeadConfigRuntime !== 'undefined' && BeadConfigRuntime.resolveEndpoint)
+            ? BeadConfigRuntime.resolveEndpoint().replace(/\/api\/beads\/config$/, '')
+            : 'http://127.0.0.1:8081');
+          
+          const response = await fetch(`${apiBase}/api/designs/public`);
+          if (response.ok) {
+            const data = await response.json();
+            designSaveState.publicRecords = data.designs || [];
+            renderInspirationPage(designSaveState.publicRecords);
+          }
+        } catch (error) {
+          console.error('Failed to load public designs:', error);
+        }
+      }
+
+      /**
+       * 功能：将指定设计标记为待打开记录，并跳转回其来源设计页。
+       * 参数：record object，待打开的设计记录。
+       * 返回：void，仅写入会话缓存并切换路由。
+       */
+      function openSavedDesign(record) {
+        if (!record) return;
+        window.sessionStorage.setItem('zen-design-open-record-id', record.id);
+        window.location.hash = record.route || '/';
+      }
+
+      /**
+       * 功能：删除指定设计记录，并同步更新缓存与“我的设计”列表。
+       * 参数：recordId string，待删除设计 ID。
+       * 返回：Promise<void>，删除流程完成后 resolve。
+       */
+      async function removeSavedDesign(recordId) {
+        if (!designSaveApi || !recordId) return;
+
+        try {
+          await designSaveApi.deleteDesignRecord({
+            recordId,
+            fetchImpl: window.fetch.bind(window),
+            timeoutMs: 180
+          });
+          designSaveApi.removeCachedRecord(window.localStorage, recordId);
+          designSaveState.records = designSaveApi.getCachedRecords(window.localStorage);
+          renderDesignsPage();
+        } catch (error) {
+          showToast(error?.message || '删除失败，请稍后重试');
+        }
+      }
+
+      /**
+       * 功能：切换设计记录的公开状态。
+       * 参数：recordId string，待切换公开状态的设计 ID。
+       * 返回：Promise<void>，切换流程完成后 resolve。
+       */
+      async function toggleDesignPublic(recordId) {
+        if (!designSaveApi || !recordId) return;
+
+        try {
+          const apiBase = window.__ZHUZI_API_BASE__ || ((typeof BeadConfigRuntime !== 'undefined' && BeadConfigRuntime.resolveEndpoint)
+            ? BeadConfigRuntime.resolveEndpoint().replace(/\/api\/beads\/config$/, '')
+            : 'http://127.0.0.1:8081');
+          
+          const response = await fetch(`${apiBase}/api/designs/${recordId}/toggle-public`, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json' }
+          });
+
+          if (!response.ok) throw new Error('切换公开状态失败');
+          const result = await response.json();
+          
+          if (result.ok && result.design) {
+            // 更新本地缓存
+            const records = designSaveApi.getCachedRecords(window.localStorage);
+            const index = records.findIndex(r => r.id === recordId);
+            if (index !== -1) {
+              records[index].isPublic = result.design.isPublic;
+              window.localStorage.setItem('zen-design-records-v1', JSON.stringify({ designs: records }));
+              designSaveState.records = records;
+              
+              const isNowPublic = result.design.isPublic;
+              showToast(isNowPublic ? '设计已公开，设计师款可见' : '设计已取消公开');
+              renderDesignsPage();
+            }
+          }
+        } catch (error) {
+          showToast(error?.message || '操作失败，请稍后重试');
+        }
+      }
+
+      const SANDBOX_SLOT_COUNT = 90;
+      const SANDBOX_BEAD_RADIUS = 15;
+      const sandboxPriceApi = window.SandboxPriceMetrics;
+      const sandboxPriceState = {
+        catalog: [],
+        index: new Map(),
+        lastSummary: null,
+        lastDisplay: null,
+        error: null
+      };
+      const sandboxState = {
+        slots: [],
+        beads: [],
+        history: [],
+        addedBeadIds: [],
+        drag: null,
+        nextId: 1,
+        highlightedSlotIndex: null,
+        feedbackTimers: new Map(),
+        suppressClickUntil: 0,
+        suppressClickBeadId: null
+      };
+      window.__sandboxState = sandboxState;
+      window.__sandboxPriceState = sandboxPriceState;
+      window.__activeBeads = activeBeads;
+
+      /**
+       * 功能：判断当前是否处于沙盒路由。
+       * 参数：无。
+       * 返回：boolean，是否为沙盒页面。
+       */
+      function isSandboxRoute() {
+        return document.body.getAttribute('data-route') === '/sandbox';
+      }
+
+      /**
+       * 功能：判断当前是否处于工坊路由。
+       * 参数：无。
+       * 返回：boolean，是否为工坊页面。
+       */
+      function isWorkshopRoute() {
+        const route = document.body.getAttribute('data-route');
+        // 如果是主页或为空，都是工坊页
+        return route === '/' || route === '' || !route || route === '/index.html';
+      }
+
+      /**
+       * 功能：获取当前设计页的保存按钮节点。
+       * 参数：无。
+       * 返回：HTMLElement|null，保存按钮节点或 null。
+       */
+      function getCurrentSaveButton() {
+        return document.getElementById(isSandboxRoute() ? 'sandbox-btn-save-design' : 'btn-save-design');
+      }
+
+      /**
+       * 功能：获取沙盒交互所需的核心 DOM。
+       * 参数：无。
+       * 返回：object|null，存在时返回沙盒节点集合，否则返回 null。
+       */
+      function getSandboxElements() {
+        const slotGrid = document.getElementById('sandbox-slot-grid');
+        const beadLayer = document.getElementById('sandbox-bead-layer');
+        if (!slotGrid || !beadLayer) return null;
+
+        return {
+          slotGrid,
+          beadLayer,
+          countLabel: document.getElementById('sandbox-bead-count'),
+          priceLabel: document.getElementById('sandbox-price-display'),
+          undoBtn: document.getElementById('sandbox-btn-undo')
+        };
+      }
+
+      /**
+       * 功能：从沙盒商品卡或珠子对象中提取稳定价格键。
+       * 参数：source object|HTMLElement，珠子对象或商品卡节点。
+       * 返回：string，价格表匹配键。
+       */
+      function extractSandboxBeadKey(source) {
+        if (!source) return '';
+        if (typeof source.code === 'string' && source.code.trim()) {
+          return source.code.trim();
+        }
+        if (source.dataset?.beadCode) {
+          return String(source.dataset.beadCode).trim();
+        }
+        if (typeof source.name === 'string' && source.name.trim()) {
+          return source.name.trim();
+        }
+        if (source.dataset?.beadName) {
+          return String(source.dataset.beadName).trim();
+        }
+        return '';
+      }
+
+      /**
+       * 功能：加载并缓存沙盒价格表。
+       * 参数：force boolean，是否强制重新拉取。
+       * 返回：Promise<void>，完成后刷新索引与显示。
+       */
+      async function ensureSandboxPriceCatalog(force = false, injectedCatalog = null) {
+        if (!sandboxPriceApi) return;
+
+        try {
+          const catalog = injectedCatalog
+            ? sandboxPriceApi.setSandboxPriceCatalog(injectedCatalog)
+            : await sandboxPriceApi.loadSandboxPriceCatalog({
+              url: './data/sandbox-price-catalog.json',
+              force
+            });
+          sandboxPriceState.catalog = catalog;
+          sandboxPriceState.index = sandboxPriceApi.buildPriceIndex(catalog);
+          sandboxPriceState.error = null;
+        } catch (error) {
+          sandboxPriceState.catalog = [];
+          sandboxPriceState.index = new Map();
+          sandboxPriceState.error = error?.message || 'sandbox price catalog load failed';
+        }
+
+        renderSandboxPriceDisplay();
+      }
+
+      /**
+       * 功能：重新统计沙盒页面内珠子总价并刷新顶部价格显示。
+       * 参数：无。
+       * 返回：void，同时同步调试态与容错占位。
+       */
+      function renderSandboxPriceDisplay() {
+        const elements = getSandboxElements();
+        if (!elements?.priceLabel || !sandboxPriceApi) return;
+
+        const summary = sandboxPriceApi.computeSandboxPriceSummary(
+          sandboxState.beads.map((bead) => ({
+            code: extractSandboxBeadKey(bead),
+            name: bead.name
+          })),
+          sandboxPriceState.index
+        );
+        const display = sandboxPriceApi.buildSandboxPriceDisplay(summary);
+
+        sandboxPriceState.lastSummary = summary;
+        sandboxPriceState.lastDisplay = display;
+        elements.priceLabel.textContent = display.text;
+        elements.priceLabel.dataset.sandboxPriceTone = display.tone;
+        elements.priceLabel.title = Object.entries(summary.countsByKey)
+          .map(([key, count]) => `${key} x${count}`)
+          .join(' | ');
+      }
+
+      /**
+       * 功能：创建沙盒页面的 90 个点位节点。
+       * 参数：无。
+       * 返回：void，仅在需要时填充点位网格。
+       */
+      function buildSandboxSlots() {
+        const elements = getSandboxElements();
+        if (!elements) return;
+        if (elements.slotGrid.children.length === SANDBOX_SLOT_COUNT) return;
+
+        elements.slotGrid.innerHTML = '';
+        for (let i = 0; i < SANDBOX_SLOT_COUNT; i += 1) {
+          const slot = document.createElement('button');
+          slot.type = 'button';
+          slot.className = 'sandbox-slot';
+          slot.dataset.sandboxSlotIndex = String(i);
+          slot.setAttribute('aria-label', `沙盒点位 ${i + 1}`);
+          elements.slotGrid.appendChild(slot);
+        }
+      }
+
+      /**
+       * 功能：按当前布局重新计算沙盒点位坐标。
+       * 参数：无。
+       * 返回：void，会同步更新点位装饰与珠子位置。
+       */
+      function measureSandboxSlots() {
+        const elements = getSandboxElements();
+        if (!elements) {
+          sandboxState.slots = [];
+          return;
+        }
+
+        const layerRect = elements.beadLayer.getBoundingClientRect();
+        sandboxState.slots = Array.from(elements.slotGrid.children).map((slot, index) => {
+          const rect = slot.getBoundingClientRect();
+          return {
+            index,
+            element: slot,
+            x: rect.left - layerRect.left + rect.width / 2,
+            y: rect.top - layerRect.top + rect.height / 2,
+            width: rect.width,
+            height: rect.height
+          };
+        });
+
+        updateSandboxSlotDecorations();
+      }
+
+      /**
+       * 功能：根据索引获取沙盒点位信息。
+       * 参数：index number，点位索引。
+       * 返回：object|null，对应点位对象或 null。
+       */
+      function getSandboxSlot(index) {
+        return sandboxState.slots[index] || null;
+      }
+
+      /**
+       * 功能：查找占据指定点位的珠子。
+       * 参数：slotIndex number，目标点位索引。
+       * 返回：object|null，珠子对象或 null。
+       */
+      function findSandboxBeadBySlot(slotIndex) {
+        return sandboxState.beads.find((bead) => bead.slotIndex === slotIndex) || null;
+      }
+
+      /**
+       * 功能：更新沙盒点位的占位与高亮视觉状态。
+       * 参数：无。
+       * 返回：void，仅刷新点位类名。
+       */
+      function updateSandboxSlotDecorations() {
+        sandboxState.slots.forEach((slot) => {
+          slot.element.classList.toggle('is-occupied', !!findSandboxBeadBySlot(slot.index));
+          slot.element.classList.toggle('is-drop-target', sandboxState.highlightedSlotIndex === slot.index);
+        });
+      }
+
+      /**
+       * 功能：清除当前沙盒拖拽高亮点位。
+       * 参数：无。
+       * 返回：void，同时刷新点位样式。
+       */
+      function clearSandboxDropTarget() {
+        sandboxState.highlightedSlotIndex = null;
+        updateSandboxSlotDecorations();
+      }
+
+      /**
+       * 功能：更新沙盒顶部颗粒计数。
+       * 参数：无。
+       * 返回：void，仅同步数量文案。
+       */
+      function updateSandboxCount() {
+        const elements = getSandboxElements();
+        if (elements && elements.countLabel) {
+          elements.countLabel.innerText = String(sandboxState.beads.length);
+        }
+        if (beadConfigState.currentColor === '当前使用') {
+          renderBeadSidebarAndGrid();
+        }
+      }
+
+      /**
+       * 功能：生成当前沙盒珠子布局的快照。
+       * 参数：无。
+       * 返回：Array，包含珠子 id、图片、名称与点位索引。
+       */
+      function captureSandboxSnapshot() {
+        return sandboxState.beads.map((bead) => ({
+          id: bead.id,
+          code: bead.code || '',
+          imgSrc: bead.imgSrc,
+          name: bead.name,
+          slotIndex: bead.slotIndex,
+          type: bead.type || 'round-bead',
+          color: bead.color || 'unknown',
+          material: bead.material || 'unknown',
+          sizeMm: bead.sizeMm ?? null,
+          priceYuan: bead.priceYuan ?? null,
+          customText: bead.customText || '',
+          customPattern: bead.customPattern || '',
+          isEnlarged: bead.isEnlarged === true
+        }));
+      }
+
+      /**
+       * 功能：记录一次可撤销的沙盒操作快照。
+       * 参数：无。
+       * 返回：void，会限制历史长度防止无限增长。
+       */
+      function pushSandboxHistory() {
+        sandboxState.history.push(captureSandboxSnapshot());
+        if (sandboxState.history.length > 100) {
+          sandboxState.history.shift();
+        }
+      }
+
+      /**
+       * 功能：在沙盒珠子层创建一个可交互珠子元素。
+       * 参数：bead object，包含珠子图片与名称信息。
+       * 返回：HTMLElement|null，新建的珠子元素或 null。
+       */
+      function createSandboxBeadElement(bead) {
+        const elements = getSandboxElements();
+        if (!elements) return null;
+
+        // 沙盒珠子落位时根据状态应用比例，支持从快照恢复
+        const pixelSize = bead.isEnlarged 
+          ? getBeadPixelSize(bead.sizeMm) 
+          : getInPlateBeadPixelSize(bead.sizeMm);
+          
+        bead.radius = pixelSize / 2;
+        bead.isEnlarged = bead.isEnlarged === true; // 显式初始化状态位
+
+        const beadElement = document.createElement('img');
+        beadElement.src = bead.imgSrc;
+        beadElement.alt = bead.name;
+        beadElement.draggable = false;
+        beadElement.dataset.beadOverlay = 'sandbox-arrangement';
+        beadElement.dataset.sandboxPlacedBead = 'true';
+        beadElement.dataset.sandboxBeadId = String(bead.id);
+        beadElement.className = 'sandbox-placed-bead pointer-events-auto transition-transform duration-150';
+        beadElement.style.width = `${pixelSize}px`;
+        beadElement.style.height = `${pixelSize}px`;
+        beadElement.style.zIndex = '40';
+        elements.beadLayer.appendChild(beadElement);
+        return beadElement;
+      }
+
+      /**
+       * 功能：将沙盒珠子移动到指定中心点。
+       * 参数：bead object，目标珠子；centerX/centerY number，中心点坐标；animate boolean，是否使用动画。
+       * 返回：void，仅更新珠子绝对定位。
+       */
+      function setSandboxBeadCenter(bead, centerX, centerY, animate = true) {
+        if (!bead.element) return;
+
+        const radius = bead.radius || SANDBOX_BEAD_RADIUS;
+        const shouldDisableTransition = !animate && !bead.element.classList.contains('is-dragging');
+        if (shouldDisableTransition) {
+          bead.element.style.transition = 'none';
+        }
+
+        bead.element.style.left = `${centerX - radius}px`;
+        bead.element.style.top = `${centerY - radius}px`;
+        
+        // 关键修复：同步珠子的物理半径到 DOM 尺寸
+        bead.element.style.width = `${radius * 2}px`;
+        bead.element.style.height = `${radius * 2}px`;
+
+        if (shouldDisableTransition) {
+          requestAnimationFrame(() => {
+            if (bead.element) {
+              bead.element.style.transition = '';
+            }
+          });
+        }
+      }
+
+      /**
+       * 功能：将所有沙盒珠子同步到各自点位。
+       * 参数：animate boolean，是否使用平滑动画落位。
+       * 返回：void，会同时刷新数量与点位装饰。
+       */
+      function syncSandboxBeads(animate = true) {
+        sandboxState.beads.forEach((bead) => {
+          const slot = getSandboxSlot(bead.slotIndex);
+          if (!slot || !bead.element) return;
+          bead.element.classList.remove('is-dragging');
+          setSandboxBeadCenter(bead, slot.x, slot.y, animate);
+        });
+
+        updateSandboxCount();
+        updateSandboxSlotDecorations();
+      }
+
+      /**
+       * 功能：恢复沙盒到指定历史快照。
+       * 参数：snapshot Array，历史快照中的珠子布局。
+       * 返回：void，会复用已有 DOM 并补齐删除动画。
+       */
+      function restoreSandboxSnapshot(snapshot) {
+        const existing = new Map(sandboxState.beads.map((bead) => [bead.id, bead]));
+        const snapshotIds = new Set(snapshot.map((item) => item.id));
+
+        sandboxState.beads.forEach((bead) => {
+          if (!snapshotIds.has(bead.id) && bead.element) {
+            const element = bead.element;
+            element.classList.add('is-removing');
+            setTimeout(() => removeElement(element), 180);
+          }
+        });
+
+        sandboxState.beads = snapshot.map((item) => {
+          let bead = existing.get(item.id);
+          if (!bead) {
+            bead = { ...item, element: null };
+            bead.element = createSandboxBeadElement(bead);
+          } else {
+            bead.code = item.code || bead.code || '';
+            bead.imgSrc = item.imgSrc;
+            bead.name = item.name;
+            bead.slotIndex = item.slotIndex;
+            bead.type = item.type || bead.type || 'round-bead';
+            bead.color = item.color || bead.color || 'unknown';
+            bead.material = item.material || bead.material || 'unknown';
+            bead.sizeMm = item.sizeMm ?? bead.sizeMm ?? null;
+            bead.priceYuan = item.priceYuan ?? bead.priceYuan ?? null;
+            bead.customText = item.customText || bead.customText || '';
+            bead.customPattern = item.customPattern || bead.customPattern || '';
+            bead.isEnlarged = item.isEnlarged === true;
+
+            if (!bead.element || !bead.element.isConnected) {
+              bead.element = createSandboxBeadElement(bead);
+            } else {
+              const pixelSize = bead.isEnlarged 
+                ? getBeadPixelSize(bead.sizeMm) 
+                : getInPlateBeadPixelSize(bead.sizeMm);
+              bead.radius = pixelSize / 2;
+              bead.element.style.width = `${pixelSize}px`;
+              bead.element.style.height = `${pixelSize}px`;
+            }
+            bead.element.src = bead.imgSrc;
+            bead.element.alt = bead.name;
+            bead.element.classList.remove('is-removing');
+          }
+          return bead;
+        });
+
+        sandboxState.nextId = snapshot.reduce((maxId, item) => Math.max(maxId, item.id), 0) + 1;
+        clearSandboxDropTarget();
+        sandboxState.drag = null;
+        updateSandboxCount();
+        renderSandboxPriceDisplay();
+        requestAnimationFrame(() => syncSandboxBeads(true));
+      }
+
+      /**
+       * 功能：完整清空沙盒珠子、拖拽和历史状态。
+       * 参数：clearHistory boolean，是否同时清空撤销历史。
+       * 返回：void，会重置按钮与数量显示。
+       */
+      function resetSandboxState(clearHistory = true) {
+        stopSandboxMoveSound();
+        sandboxState.feedbackTimers.forEach((timerId) => clearTimeout(timerId));
+        sandboxState.feedbackTimers.clear();
+        sandboxState.beads.forEach((bead) => removeElement(bead.element));
+        sandboxState.beads = [];
+        sandboxState.addedBeadIds = [];
+        sandboxState.drag = null;
+        clearSandboxDropTarget();
+        if (clearHistory) {
+          sandboxState.history = [];
+        }
+        updateSandboxCount();
+        renderSandboxPriceDisplay();
+      }
+
+      /**
+       * 功能：初始化沙盒点位布局并同步现有珠子。
+       * 参数：无。
+       * 返回：void，会在沙盒页面渲染后执行。
+       */
+      function initSandboxBoard() {
+        if (!isSandboxRoute()) return;
+        buildSandboxSlots();
+        requestAnimationFrame(() => {
+          measureSandboxSlots();
+          syncSandboxBeads(false);
+          updateUndoButtonState();
+        });
+      }
+
+      /**
+       * 功能：获取按从上到下、从左到右顺序的首个空点位。
+       * 参数：无。
+       * 返回：number，第一个空点位索引，若不存在则返回 -1。
+       */
+      function getSandboxFirstEmptySlotIndex() {
+        for (let i = 0; i < SANDBOX_SLOT_COUNT; i += 1) {
+          if (!findSandboxBeadBySlot(i)) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      /**
+       * 功能：展示统一的轻提示文案。
+       * 参数：message string，提示内容。
+       * 返回：void，会短暂显示并自动淡出。
+       */
+      function showToast(message) {
+        let toast = document.getElementById('toast-msg');
+        if (!toast) {
+          toast = document.createElement('div');
+          toast.id = 'toast-msg';
+          toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+          document.body.appendChild(toast);
+        }
+
+        toast.innerText = message;
+        toast.style.opacity = '1';
+        setTimeout(() => {
+          if (toast) {
+            toast.style.opacity = '0';
+          }
+        }, 1800);
+      }
+
+      /**
+       * 功能：根据商品卡点击向沙盒追加一颗珠子。
+       * 参数：item HTMLElement，被点击的商品卡节点。
+       * 返回：void，会在首个空点位上执行入场动画。
+       */
+      function addSandboxBeadFromItem(item) {
+        const elements = getSandboxElements();
+        if (!elements) return;
+        initAudio();
+        measureSandboxSlots();
+
+        const emptySlotIndex = getSandboxFirstEmptySlotIndex();
+        if (emptySlotIndex === -1) {
+          showToast('点位已满，请先撤销或清空');
+          return;
+        }
+
+        const imgSrc = item.dataset.beadImg;
+        if (!imgSrc) return;
+
+        pushSandboxHistory();
+
+        const itemRect = item.getBoundingClientRect();
+        const layerRect = elements.beadLayer.getBoundingClientRect();
+        const bead = {
+          id: sandboxState.nextId,
+          code: item.dataset.beadCode || item.dataset.beadName || '',
+          name: item.dataset.beadName || item.querySelector('h4')?.innerText || '珠子',
+          type: item.dataset.beadType || 'round-bead',
+          color: item.dataset.beadColor || 'unknown',
+          material: item.dataset.beadMaterial || 'unknown',
+          sizeMm: Number.parseFloat(item.dataset.beadDiameterMm || '') || null,
+          priceYuan: Number.parseFloat(item.dataset.beadPrice || '') || null,
+          customText: item.dataset.beadCustomText || '',
+          customPattern: item.dataset.beadCustomPattern || '',
+          imgSrc,
+          slotIndex: emptySlotIndex,
+          element: null
+        };
+
+        sandboxState.nextId += 1;
+        bead.element = createSandboxBeadElement(bead);
+        sandboxState.beads.push(bead);
+        sandboxState.addedBeadIds.push(bead.id);
+        updateSandboxCount();
+        renderSandboxPriceDisplay();
+
+        const startX = itemRect.left - layerRect.left + itemRect.width / 2;
+        const startY = itemRect.top - layerRect.top + itemRect.height / 2;
+        setSandboxBeadCenter(bead, startX, startY, false);
+        const targetSlot = getSandboxSlot(emptySlotIndex);
+        const panRatio = targetSlot && layerRect.width > 0 ? targetSlot.x / layerRect.width : 0.5;
+        playSandboxBeadSound('entry', bead.name, panRatio);
+
+        requestAnimationFrame(() => {
+          syncSandboxBeads(true);
+          updateUndoButtonState();
+        });
+      }
+
+      /**
+       * 功能：获取指针当前最接近的沙盒点位。
+       * 参数：clientX/clientY number，视口坐标。
+       * 返回：number|null，命中的点位索引或 null。
+       */
+      function getClosestSandboxSlotIndex(clientX, clientY) {
+        const elements = getSandboxElements();
+        if (!elements || sandboxState.slots.length === 0) return null;
+
+        const layerRect = elements.beadLayer.getBoundingClientRect();
+        if (
+          clientX < layerRect.left ||
+          clientX > layerRect.right ||
+          clientY < layerRect.top ||
+          clientY > layerRect.bottom
+        ) {
+          return null;
+        }
+
+        const localX = clientX - layerRect.left;
+        const localY = clientY - layerRect.top;
+        let closestIndex = null;
+        let closestDistance = Number.POSITIVE_INFINITY;
+
+        sandboxState.slots.forEach((slot) => {
+          const dx = slot.x - localX;
+          const dy = slot.y - localY;
+          const distance = dx * dx + dy * dy;
+          if (distance < closestDistance) {
+            closestDistance = distance;
+            closestIndex = slot.index;
+          }
+        });
+
+        return closestIndex;
+      }
+
+      /**
+       * 功能：触发沙盒落位珠子的点击反馈效果。
+       * 参数：bead object，目标珠子。
+       * 返回：void，会自动在短时间后恢复常态。
+       */
+      function activateSandboxBeadFeedback(bead) {
+        if (!bead?.element) return;
+        initAudio();
+
+        bead.element.classList.add('is-active');
+        const elements = getSandboxElements();
+        const slot = getSandboxSlot(bead.slotIndex);
+        const layerRect = elements?.beadLayer?.getBoundingClientRect();
+        const panRatio = slot && layerRect?.width ? slot.x / layerRect.width : 0.5;
+        playSandboxBeadSound('click', bead.name, panRatio);
+        const previousTimer = sandboxState.feedbackTimers.get(bead.id);
+        if (previousTimer) {
+          clearTimeout(previousTimer);
+        }
+
+        const timerId = setTimeout(() => {
+          if (bead.element) {
+            bead.element.classList.remove('is-active');
+          }
+          sandboxState.feedbackTimers.delete(bead.id);
+        }, 220);
+
+        sandboxState.feedbackTimers.set(bead.id, timerId);
+      }
+
+      /**
+       * 功能：开始一次沙盒珠子的拖拽操作。
+       * 参数：event PointerEvent，指针事件；beadElement HTMLElement，被拖拽的珠子节点。
+       * 返回：boolean，是否成功进入拖拽状态。
+       */
+      function beginSandboxDrag(event, beadElement) {
+        const bead = sandboxState.beads.find((item) => item.element === beadElement);
+        const elements = getSandboxElements();
+        if (!bead || !elements) return false;
+        measureSandboxSlots();
+
+        const slot = getSandboxSlot(bead.slotIndex);
+        if (!slot) return false;
+
+        const layerRect = elements.beadLayer.getBoundingClientRect();
+        sandboxState.drag = {
+          bead,
+          pointerId: event.pointerId,
+          originSlotIndex: bead.slotIndex,
+          startClientX: event.clientX,
+          startClientY: event.clientY,
+          offsetX: event.clientX - (layerRect.left + slot.x),
+          offsetY: event.clientY - (layerRect.top + slot.y),
+          moved: false,
+          lastCenterX: slot.x,
+          lastCenterY: slot.y,
+          lastMoveTime: performance.now()
+        };
+
+        bead.element.classList.add('is-dragging');
+        // 沙盒按下时恢复原始大小 (例如 6mm -> 20px)
+        const originalSize = getBeadPixelSize(bead.sizeMm);
+        bead.radius = originalSize / 2;
+        if (bead.element) {
+          bead.element.style.width = `${originalSize}px`;
+          bead.element.style.height = `${originalSize}px`;
+          bead.element.style.zIndex = '60';
+        }
+
+        if (bead.element.setPointerCapture) {
+          bead.element.setPointerCapture(event.pointerId);
+        }
+        return true;
+      }
+
+      /**
+       * 功能：根据指针实时更新沙盒拖拽中的珠子位置。
+       * 参数：event PointerEvent，指针移动事件。
+       * 返回：boolean，是否处理了本次拖拽更新。
+       */
+      function updateSandboxDrag(event) {
+        const drag = sandboxState.drag;
+        const elements = getSandboxElements();
+        if (!drag || !elements) return false;
+
+        const layerRect = elements.beadLayer.getBoundingClientRect();
+        const radius = drag.bead.radius || SANDBOX_BEAD_RADIUS;
+        const minCenterX = radius;
+        const minCenterY = radius;
+        const maxCenterX = layerRect.width - radius;
+        const maxCenterY = layerRect.height - radius;
+        const nextCenterX = Math.min(maxCenterX, Math.max(minCenterX, event.clientX - layerRect.left - drag.offsetX));
+        const nextCenterY = Math.min(maxCenterY, Math.max(minCenterY, event.clientY - layerRect.top - drag.offsetY));
+
+        if (Math.hypot(event.clientX - drag.startClientX, event.clientY - drag.startClientY) > 4) {
+          drag.moved = true;
+        }
+
+        setSandboxBeadCenter(drag.bead, nextCenterX, nextCenterY, false);
+        if (drag.moved) {
+          const currentTime = performance.now();
+          const dt = Math.max(16, currentTime - drag.lastMoveTime);
+          const speed = Math.hypot(nextCenterX - drag.lastCenterX, nextCenterY - drag.lastCenterY) / (dt / 1000);
+          drag.lastCenterX = nextCenterX;
+          drag.lastCenterY = nextCenterY;
+          drag.lastMoveTime = currentTime;
+          updateSandboxMoveSound(drag.bead.name, speed, layerRect.width > 0 ? nextCenterX / layerRect.width : 0.5);
+        }
+        sandboxState.highlightedSlotIndex = drag.moved ? getClosestSandboxSlotIndex(event.clientX, event.clientY) : drag.originSlotIndex;
+        updateSandboxSlotDecorations();
+        return true;
+      }
+
+      /**
+       * 功能：结束沙盒拖拽并完成落位、交换或回弹。
+       * 参数：event PointerEvent，指针抬起事件。
+       * 返回：boolean，是否处理了当前拖拽收尾。
+       */
+      function finishSandboxDrag(event) {
+        const drag = sandboxState.drag;
+        if (!drag) return false;
+
+        const { bead, originSlotIndex } = drag;
+        const targetSlotIndex = drag.moved ? getClosestSandboxSlotIndex(event.clientX, event.clientY) : originSlotIndex;
+
+        if (bead.element?.releasePointerCapture) {
+          try {
+            bead.element.releasePointerCapture(drag.pointerId);
+          } catch (error) {
+            // ignore release errors when pointer capture was not established
+          }
+        }
+
+        bead.element?.classList.remove('is-dragging');
+        if (bead.element) {
+          // 释放时恢复容器内缩小大小 (例如 6mm -> 17px)
+          const inPlateSize = getInPlateBeadPixelSize(bead.sizeMm);
+          bead.radius = inPlateSize / 2;
+          bead.element.style.width = `${inPlateSize}px`;
+          bead.element.style.height = `${inPlateSize}px`;
+          bead.element.style.transform = 'scale(1.0)';
+          bead.element.style.zIndex = '40';
+        }
+        sandboxState.drag = null;
+        stopSandboxMoveSound();
+
+        if (!drag.moved) {
+          clearSandboxDropTarget();
+          syncSandboxBeads(true);
+          return true;
+        }
+
+        if (targetSlotIndex === null) {
+          clearSandboxDropTarget();
+          syncSandboxBeads(true);
+          return true;
+        }
+
+        if (targetSlotIndex !== originSlotIndex) {
+          pushSandboxHistory();
+          const occupyingBead = findSandboxBeadBySlot(targetSlotIndex);
+          bead.slotIndex = targetSlotIndex;
+          if (occupyingBead && occupyingBead.id !== bead.id) {
+            occupyingBead.slotIndex = originSlotIndex;
+          }
+        }
+
+        clearSandboxDropTarget();
+        sandboxState.suppressClickBeadId = bead.id;
+        sandboxState.suppressClickUntil = performance.now() + 180;
+        syncSandboxBeads(true);
+        updateUndoButtonState();
+        return true;
+      }
+
+      function requestTrackedFrame(tracker, callback) {
+        let frameId = 0;
+        frameId = requestAnimationFrame((currentTime) => {
+          tracker.delete(frameId);
+          callback(currentTime);
+        });
+        tracker.add(frameId);
+        return frameId;
+      }
+
+      function cancelTrackedFrames(tracker) {
+        tracker.forEach((frameId) => cancelAnimationFrame(frameId));
+        tracker.clear();
+      }
+
+      function pruneDetachedActiveBeads() {
+        for (let i = activeBeads.length - 1; i >= 0; i--) {
+          const bead = activeBeads[i];
+          if (!bead.element || !bead.element.isConnected) {
+            activeBeads.splice(i, 1);
+          }
+        }
+
+        if (draggedBead && (!draggedBead.element || !draggedBead.element.isConnected)) {
+          draggedBead = null;
+        }
+      }
+
+      function resetTransientBeadState() {
+        cancelTrackedFrames(sandboxAnimationFrameIds);
+        cancelTrackedFrames(returnAnimationFrameIds);
+        resetSandboxState(true);
+        document.querySelectorAll('[data-bead-overlay]').forEach(removeElement);
+        activeBeads.length = 0;
+
+        if (draggedBead) {
+          draggedBead.isDragging = false;
+          if (draggedBead.element) {
+            draggedBead.element.style.zIndex = '40';
+            draggedBead.element.style.transform = `scale(1) rotate(${draggedBead.rotation || 0}rad)`;
+          }
+        }
+
+        draggedBead = null;
+        isStrung = false;
+        lastTime = performance.now();
+
+        const countSpan = document.getElementById('bead-count');
+        if (countSpan) {
+          countSpan.innerText = '0';
+        }
+
+        const stringBtn = document.getElementById('btn-string-beads');
+        if (stringBtn) {
+          stringBtn.innerText = '收藏成串';
+        }
+
+        const toast = document.getElementById('toast-msg');
+        removeElement(toast);
+        renderWorkshopMetricDisplay();
+      }
+
+      /**
+       * 功能：在工坊页加载并渲染后台珠子配置，失败时自动降级到本地缓存。
+       * 参数：force boolean，是否由用户主动触发刷新。
+       * 返回：Promise<void>，加载流程完成后 resolve。
+       */
+      async function ensureWorkshopBeadConfigs(force = false) {
+        if (!beadConfigRuntimeApi || (!isWorkshopRoute() && !isSandboxRoute())) {
+          return;
+        }
+        
+        if (beadConfigState.lastResult && !force) {
+          return;
+        }
+
+        if (beadConfigState.loadPromise && !force) {
+          await beadConfigState.loadPromise;
+          return;
+        }
+
+        beadConfigState.loading = true;
+        beadConfigState.loadPromise = (async () => {
+          try {
+            beadConfigState.lastResult = await beadConfigRuntimeApi.mountWorkshopBeadConfigs({
+              document,
+              storage: window.localStorage,
+              fetchImpl: window.fetch.bind(window),
+              lang: beadConfigRuntimeApi.resolveLang(window.localStorage),
+              retries: 2,
+              timeoutMs: 5000,
+              force
+            });
+          } catch (error) {
+            const lang = beadConfigRuntimeApi.resolveLang(window.localStorage);
+            const messages = beadConfigRuntimeApi.normalizeMessages();
+            beadConfigRuntimeApi.showWorkshopBeadConfigStatus(
+              document,
+              messages[lang].networkError,
+              messages[lang].retry,
+              false
+            );
+          } finally {
+            beadConfigState.loading = false;
+          }
+        })();
+        
+        await beadConfigState.loadPromise;
+      }
+
+      function renderBeadSidebarAndGrid() {
+        if (!beadConfigState.lastResult) return;
+        const items = beadConfigState.lastResult.items || [];
+        
+        if (!beadConfigState.currentType) {
+          const firstTab = document.querySelector('.category-tab.font-bold');
+          if (firstTab) {
+            beadConfigState.currentType = firstTab.dataset.category;
+          } else {
+            beadConfigState.currentType = items.length > 0 ? items[0].type : '';
+          }
+        }
+        
+        if (!beadConfigState.currentColor) {
+          beadConfigState.currentColor = '当前使用';
+        }
+        
+        const typeItems = items.filter(b => b.type === beadConfigState.currentType);
+        
+        const colors = [];
+        const colorSet = new Set();
+        typeItems.forEach(b => {
+          if (!colorSet.has(b.color)) {
+            colorSet.add(b.color);
+            colors.push(b.color);
+          }
+        });
+        
+        if (beadConfigState.currentColor !== '当前使用' && !colorSet.has(beadConfigState.currentColor)) {
+          beadConfigState.currentColor = '当前使用';
+        }
+        
+        const sidebar = document.querySelector('.workshop-scroll-area');
+        if (sidebar) {
+          let html = `<div class="py-4 px-2 text-center font-medium cursor-pointer transition-colors sidebar-color-tab ${beadConfigState.currentColor === '当前使用' ? 'sidebar-active text-zen-text-dark' : 'text-zen-text-muted hover:text-gray-700'}" data-color="当前使用">当前使用</div>`;
+          colors.forEach(color => {
+            const isActive = color === beadConfigState.currentColor;
+            html += `<div class="py-4 px-2 text-center font-medium cursor-pointer transition-colors sidebar-color-tab ${isActive ? 'sidebar-active text-zen-text-dark' : 'text-zen-text-muted hover:text-gray-700'}" data-color="${escapeHtml(color)}">${escapeHtml(color)}</div>`;
+          });
+          html += '<div class="workshop-sidebar-spacer" aria-hidden="true"></div>';
+          sidebar.innerHTML = html;
+        }
+        
+        const grid = document.querySelector('.grid-cols-2');
+        if (grid) {
+          let gridItems = [];
+          if (beadConfigState.currentColor === '当前使用') {
+            const usedMap = new Map();
+            const beadsInUse = isSandboxRoute() ? sandboxState.beads : activeBeads;
+            beadsInUse.forEach(b => {
+              if (!usedMap.has(b.code)) {
+                usedMap.set(b.code, {
+                  code: b.code,
+                  name: b.name,
+                  imgSrc: b.imgSrc || b.imageUrl || (b.element && b.element.src) || '',
+                  type: b.type,
+                  color: b.color,
+                  material: b.material,
+                  sizeMm: b.sizeMm || b.diameterMm,
+                  priceYuan: b.priceYuan,
+                  customText: b.customText,
+                  customPattern: b.customPattern
+                });
+              }
+            });
+            gridItems = Array.from(usedMap.values());
+          } else {
+            gridItems = typeItems.filter(b => b.color === beadConfigState.currentColor).map(b => ({
+              code: b.name, 
+              name: b.name,
+              imgSrc: b.imageUrl,
+              type: b.type,
+              color: b.color,
+              material: 'unknown', 
+              sizeMm: b.size,
+              priceYuan: b.price,
+              customText: '',
+              customPattern: ''
+            }));
+          }
+          
+          const isSandbox = isSandboxRoute();
+          const itemClass = isSandbox ? 'sandbox-bead-item' : 'bead-item';
+          
+          let gridHtml = '';
+          gridItems.forEach(item => {
+            const priceText = Number.isFinite(item.priceYuan) ? `¥ ${item.priceYuan}` : '';
+            const sizeText = Number.isFinite(item.sizeMm) ? `${item.sizeMm}mm` : '';
+            const imgSizePx = getBeadPixelSize(item.sizeMm); 
+            gridHtml += `
+              <div class="bg-white rounded-xl p-3 flex flex-col items-center justify-between text-center shadow-sm cursor-pointer ${itemClass} h-[130px] w-full" 
+                   data-bead-code="${escapeHtml(item.code)}" 
+                   data-bead-name="${escapeHtml(item.name)}" 
+                   data-bead-img="${escapeHtml(item.imgSrc)}" 
+                   data-bead-type="${escapeHtml(item.type)}" 
+                   data-bead-color="${escapeHtml(item.color)}" 
+                   data-bead-material="${escapeHtml(item.material)}" 
+                   data-bead-diameter-mm="${escapeHtml(item.sizeMm)}" 
+                   data-bead-price="${escapeHtml(item.priceYuan)}" 
+                   data-bead-custom-text="${escapeHtml(item.customText)}" 
+                   data-bead-custom-pattern="${escapeHtml(item.customPattern)}">
+                <div class="w-12 h-12 flex items-center justify-center mb-2 flex-shrink-0">
+                  <img alt="${escapeHtml(item.name)}" style="width: ${imgSizePx}px; height: ${imgSizePx}px;" class="object-contain rounded-full" src="${escapeHtml(item.imgSrc)}" />
+                </div>
+                <div class="mt-auto w-full overflow-hidden flex-shrink-0 flex flex-col justify-end">
+                  <h4 class="text-[11px] font-bold pointer-events-none truncate w-full">${escapeHtml(item.name)}</h4>
+                  <p class="text-[9px] text-zen-text-muted mt-1 pointer-events-none truncate w-full">${escapeHtml(sizeText)}${sizeText && priceText ? ' - ' : ''}<span class="text-zen-text-dark font-medium">${escapeHtml(priceText)}</span></p>
+                </div>
+              </div>
+            `;
+          });
+          gridHtml += '<div class="bg-white/40 rounded-xl p-3 h-24 pointer-events-none"></div>';
+          grid.innerHTML = gridHtml;
+        }
+      }
+
+      /**
+       * 功能：计算并动态设置 #target-plate 的圆心垂直位置。
+       * 公式：top = (main.height - plate.height) / 2
+       */
+      function syncTargetPlateCenter() {
+        const main = document.querySelector('.workshop-hero');
+        const plate = document.getElementById('target-plate');
+        // 展示模式下跳过动态对齐，避免干扰相机动画
+        if (!main || !plate || (typeof workshopShowcaseState !== 'undefined' && workshopShowcaseState.active)) return;
+
+        // 获取实际渲染尺寸 (像素级精确)
+        const mainRect = main.getBoundingClientRect();
+        const plateRect = plate.getBoundingClientRect();
+        
+        const mainHeight = mainRect.height;
+        const plateHeight = plateRect.height;
+        const plateWidth = plateRect.width;
+        
+        // 执行算术运算：(main.height - plate.height) / 2
+        const topValue = (mainHeight - plateHeight) / 2;
+
+        // 设置绝对定位并应用计算值
+        plate.style.position = 'absolute';
+        plate.style.top = `${topValue.toFixed(2)}px`;
+        
+        // 水平居中对齐
+        plate.style.left = '50%';
+        plate.style.marginLeft = `-${(plateWidth / 2).toFixed(2)}px`;
+        
+        // 确保 transform-origin 与圆心对齐
+        plate.style.transformOrigin = 'center center';
+        
+        // 记录日志以便验证 1px 级准确度
+        // console.log(`[Layout] Plate Centered. Top: ${topValue.toFixed(2)}px, Left Offset: -${(plateWidth/2).toFixed(2)}px`);
+      }
+
+      // 实时监听容器尺寸变化（包括窗口缩放、动态内容加载）
+      const plateLayoutObserver = new ResizeObserver((entries) => {
+        window.requestAnimationFrame(() => {
+          syncTargetPlateCenter();
+        });
+      });
+
+      // 初始化监听
+      function initLayoutCentering() {
+        const main = document.querySelector('.workshop-hero');
+        const plate = document.getElementById('target-plate');
+        if (main) plateLayoutObserver.observe(main);
+        if (plate) plateLayoutObserver.observe(plate);
+        syncTargetPlateCenter();
+      }
+
+      // 统一的动画循环
+      function physicsLoop(currentTime) {
+        const dt = Math.min((currentTime - lastTime) / 1000, 0.03); 
+        lastTime = currentTime;
+        pruneDetachedActiveBeads();
+
+        // 盘子物理信息
+        const plate = document.getElementById('target-plate');
+        let targetX = 0, targetY = 0, targetRadius = 0, plateScale = 1;
+        if (plate) {
+          const targetRect = plate.getBoundingClientRect();
+          plateScale = targetRect.width / plate.offsetWidth;
+          targetX = targetRect.left + targetRect.width / 2;
+          targetY = targetRect.top + targetRect.height / 2;
+          targetRadius = targetRect.width / 2;
+        }
+
+        if (isStrung) {
+          // --- 成串模式：紧密贴合成圆 (刚体物理特性) ---
+          if (plate && activeBeads.length > 0) {
+            const beadCount = activeBeads.length;
+            const visualGapFactor = 1.0; // 1.0 为完美切点，防止挤压重叠
+            
+            let R;
+            const angles = []; // 存储每颗珠子的中心角度
+            let globalStringScale = 1.0; // 全局手串缩放比例
+
+            if (beadCount === 1) {
+              R = 0;
+              angles.push(0);
+            } else {
+              // 1. 动态求解理想圆环半径 R
+              // 目标：使所有珠子按其半径大小依次排列，首尾相接正好闭合成 2*PI
+              if (!isRigidLocked) {
+                let maxBeadRadius = 0;
+                let sumRadii = 0;
+                for (const b of activeBeads) {
+                  const inPlateSize = getInPlateBeadPixelSize(b.diameterMm);
+                  const baseRadius = inPlateSize / 2;
+                  const visualRadius = baseRadius * plateScale;
+                  if (visualRadius > maxBeadRadius) maxBeadRadius = visualRadius;
+                  sumRadii += visualRadius;
+                }
+
+                // 计算当前手串在不缩小的情况下所需的最小半径 R_needed
+                // 粗略估计：R_needed ≈ sumRadii / PI
+                let R_needed = sumRadii / Math.PI;
+                // 容器内可用的最大半径 R_max (留出 5px 边距)
+                const R_max = targetRadius - maxBeadRadius - 5;
+
+                // 如果所需半径超过可用半径，则计算全局缩小比例
+                if (R_needed > R_max) {
+                  globalStringScale = R_max / R_needed;
+                }
+
+                // 应用全局缩放并重新计算 R
+                let low = (maxBeadRadius * globalStringScale) * 1.05;
+                let high = R_max + 1;
+                
+                for (let iter = 0; iter < 32; iter++) {
+                  const mid = (low + high) / 2;
+                  let totalAngle = 0;
+                  for (let i = 0; i < beadCount; i++) {
+                    const c = activeBeads[i];
+                    const n = activeBeads[(i + 1) % beadCount];
+                    const r1 = (getInPlateBeadPixelSize(c.diameterMm) / 2) * globalStringScale * plateScale;
+                    const r2 = (getInPlateBeadPixelSize(n.diameterMm) / 2) * globalStringScale * plateScale;
+                    const ratio = ((r1 + r2) * visualGapFactor) / (2 * mid);
+                    totalAngle += 2 * Math.asin(Math.min(0.999999, ratio));
+                  }
+                  
+                  if (totalAngle > Math.PI * 2) low = mid;
+                  else high = mid;
+                }
+                R = high;
+                activeBeads.lockedR = R;
+                activeBeads.currentScale = globalStringScale;
+              } else {
+                R = activeBeads.lockedR || 100;
+                globalStringScale = activeBeads.currentScale || 1.0;
+              }
+
+              // 2. 计算每颗珠子的具体角度
+              let currentAngle = -Math.PI / 2 + globalRotationOffset;
+              for (let i = 0; i < beadCount; i++) {
+                const b = activeBeads[i];
+                const n = activeBeads[(i + 1) % beadCount];
+                
+                angles.push(currentAngle);
+                
+                const r1 = (getInPlateBeadPixelSize(b.diameterMm) / 2) * globalStringScale * plateScale;
+                const r2 = (getInPlateBeadPixelSize(n.diameterMm) / 2) * globalStringScale * plateScale;
+                const stepAngle = 2 * Math.asin(Math.min(0.999999, ((r1 + r2) * visualGapFactor) / (2 * R)));
+                currentAngle += stepAngle;
+              }
+            }
+
+            // 3. 应用坐标、旋转与缩放
+            for (let i = 0; i < beadCount; i++) {
+              const bead = activeBeads[i];
+              const angle = angles[i];
+              
+              const targetBeadX = targetX + Math.cos(angle) * R;
+              const targetBeadY = targetY + Math.sin(angle) * R;
+
+              // 更新物理半径（影响碰撞检测）
+              const baseInPlateSize = getInPlateBeadPixelSize(bead.diameterMm);
+              const scaledSize = baseInPlateSize * globalStringScale;
+              bead.radius = scaledSize / 2;
+
+              // 更新 DOM 尺寸
+              if (bead.element) {
+                bead.element.style.width = `${scaledSize}px`;
+                bead.element.style.height = `${scaledSize}px`;
+              }
+
+              if (bead.isDragging) continue;
+
+              if (isRigidLocked) {
+                bead.x = targetBeadX;
+                bead.y = targetBeadY;
+                bead.rotation = angle + Math.PI / 2;
+              } else {
+                // 平滑收拢动画
+                bead.x += (targetBeadX - bead.x) * 0.15;
+                bead.y += (targetBeadY - bead.y) * 0.15;
+                
+                const targetRotation = angle + Math.PI / 2;
+                if (bead.rotation === undefined) bead.rotation = 0;
+                let diff = targetRotation - bead.rotation;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                bead.rotation += diff * 0.15;
+              }
+              
+              bead.vx = 0;
+              bead.vy = 0;
+            }
+          }
+        } else {
+          // --- 自由物理模式 ---
+          
+          // 1. 更新位置
+          for (let i = 0; i < activeBeads.length; i++) {
+            const bead = activeBeads[i];
+            if (bead.isDragging) {
+              continue;
+            }
+            bead.x += bead.vx * dt;
+            bead.y += bead.vy * dt;
+            
+            // 缓慢减速模拟空间阻力
+            bead.vx *= 0.99;
+            bead.vy *= 0.99;
+
+            // 旋转归零
+            if (bead.rotation !== undefined && bead.rotation !== 0) {
+               let diff = 0 - bead.rotation;
+               while (diff > Math.PI) diff -= Math.PI * 2;
+               while (diff < -Math.PI) diff += Math.PI * 2;
+               bead.rotation += diff * 0.15;
+               if (Math.abs(diff) < 0.01) bead.rotation = 0;
+            }
+          }
+
+          // 2. 边界碰撞检测 (与圆形盘子)
+          if (plate) {
+          for (let i = 0; i < activeBeads.length; i++) {
+            const bead = activeBeads[i];
+            if (!bead.inPlate) {
+              // 阶段一：向盘子飞行
+              // 稍微提前一点点缩小（距离边缘 10px 时），产生更好的视觉过渡
+              if (bead.y <= targetY + targetRadius + 10) {
+                bead.inPlate = true;
+                // 珠子进入容器，缩小尺寸
+                const inPlateSize = getInPlateBeadPixelSize(bead.diameterMm);
+                bead.radius = inPlateSize / 2;
+                if (bead.element) {
+                  bead.element.style.width = `${inPlateSize}px`;
+                  bead.element.style.height = `${inPlateSize}px`;
+                  // 标记为已进入容器尺寸
+                  bead.element.dataset.beadInPlateSize = 'true';
+                }
+              }
+            } else {
+              // 阶段二：在盘子内，不允许出界
+              const distToCenter = Math.sqrt(Math.pow(bead.x - targetX, 2) + Math.pow(bead.y - targetY, 2));
+              const maxDist = targetRadius - (bead.radius * plateScale); 
+
+              if (distToCenter > maxDist) {
+                // 拉回边界内
+                const angle = Math.atan2(bead.y - targetY, bead.x - targetX);
+                bead.x = targetX + Math.cos(angle) * maxDist;
+                bead.y = targetY + Math.sin(angle) * maxDist;
+
+                // 法线向量 (指向圆心)
+                const nx = -Math.cos(angle);
+                const ny = -Math.sin(angle);
+                
+                // 速度在法线方向的投影
+                const dot = bead.vx * nx + bead.vy * ny;
+                
+                if (dot < 0) {
+                  // 反弹
+                  bead.vx = (bead.vx - 2 * dot * nx) * bead.bounceFactor;
+                  bead.vy = (bead.vy - 2 * dot * ny) * bead.bounceFactor;
+                  
+                  const impactSpeed = Math.abs(dot);
+                  if (impactSpeed > 20) {
+                     playCollisionSound(impactSpeed);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 3. 珠子间刚体碰撞检测与响应 (O(N^2))
+        for (let i = 0; i < activeBeads.length; i++) {
+          for (let j = i + 1; j < activeBeads.length; j++) {
+            const b1 = activeBeads[i];
+            const b2 = activeBeads[j];
+            
+            // 忽略非盘内珠子或正在拖拽的珠子（让拖拽更顺滑）
+            if (!b1.inPlate || !b2.inPlate) continue;
+            if (b1.isDragging || b2.isDragging) continue;
+
+            const dx = b2.x - b1.x;
+            const dy = b2.y - b1.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const minDist = (b1.radius + b2.radius) * plateScale;
+
+            if (distance < minDist) {
+              // 发生重叠，解开重叠
+              const overlap = minDist - distance;
+              const nx = dx / distance;
+              const ny = dy / distance;
+              
+              // 各自退后一半重叠量
+              b1.x -= nx * (overlap / 2);
+              b1.y -= ny * (overlap / 2);
+              b2.x += nx * (overlap / 2);
+              b2.y += ny * (overlap / 2);
+
+              // 计算相对速度
+              const rvx = b2.vx - b1.vx;
+              const rvy = b2.vy - b1.vy;
+              
+              // 相对速度在法线方向的投影
+              const velAlongNormal = rvx * nx + rvy * ny;
+              
+              // 如果已经在分离，则不处理
+              if (velAlongNormal > 0) continue;
+              
+              // 弹性碰撞系数
+              const restitution = 0.8; 
+              
+              // 冲量标量 (假设质量相等 mass=1)
+              const j_impulse = -(1 + restitution) * velAlongNormal / 2;
+              
+              // 应用冲量
+              const impulseX = j_impulse * nx;
+              const impulseY = j_impulse * ny;
+              
+              b1.vx -= impulseX;
+              b1.vy -= impulseY;
+              b2.vx += impulseX;
+              b2.vy += impulseY;
+
+              if (Math.abs(velAlongNormal) > 20) {
+                playCollisionSound(Math.abs(velAlongNormal));
+              }
+            }
+          }
+        }
+        } // 结束 else (自由物理模式)
+
+        // 4. 更新 DOM 视图
+        let allStatic = true;
+        
+        let showcaseRotation = 0;
+        let currentZoom = 1.0; // 默认缩放
+        let currentMoveX = 0;
+        let currentMoveY = 0;
+
+        // 获取容器相对于视口的偏移，用于将视口坐标转换为容器内坐标
+        const beadsContainer = document.getElementById('plate-beads-container');
+        const containerRect = beadsContainer ? beadsContainer.getBoundingClientRect() : { left: 0, top: 0 };
+
+        if (workshopShowcaseState.active) {
+          // 插值 handScale 实现平滑缩放
+          workshopShowcaseState.handScale += (workshopShowcaseState.targetHandScale - workshopShowcaseState.handScale) * 0.1;
+
+          const elapsed = currentTime - workshopShowcaseState.startTime;
+          const moveProgress = Math.min(1, elapsed / workshopShowcaseState.moveDuration);
+          
+          // 缓动函数: easeInOutCubic (平滑过渡)
+          const t = moveProgress;
+          const easeProgress = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          
+          // 计算当前缩放与位移
+          currentZoom = 1.0 + (workshopShowcaseState.zoomScale - 1.0) * easeProgress;
+          currentMoveX = workshopShowcaseState.startPos.x + (workshopShowcaseState.targetPos.x - workshopShowcaseState.startPos.x) * easeProgress;
+          currentMoveY = workshopShowcaseState.startPos.y + (workshopShowcaseState.targetPos.y - workshopShowcaseState.startPos.y) * easeProgress;
+          
+          // 珠子在展示模式下的偏移逻辑：
+          // 目标：相机拉近，底盘中心点下移至屏幕边缘
+          // 由于容器是整体变换，这里不需要额外的 currentBeadOffsetY，
+          // 因为 enterWorkshopShowcase 已经计算了 targetPos 让底盘中心下移。
+
+          // 检查缩放与位移是否完成
+          if (moveProgress >= 1 && !workshopShowcaseState.moveCompleted) {
+            workshopShowcaseState.moveCompleted = true;
+            console.log('[Camera] Zoom & Move animation completed.');
+            // 如果后续有拍照逻辑，可以在此处触发
+          }
+
+          // 只有在位移完成后才开始旋转，执行 360 度匀速旋转
+          if (moveProgress >= 1) {
+            const rotateElapsed = elapsed - workshopShowcaseState.moveDuration;
+            // 匀速旋转一周 (360度)
+            const rawRotation = (rotateElapsed / workshopShowcaseState.rotateDuration) * (Math.PI * 2);
+            showcaseRotation = Math.min(Math.PI * 2, rawRotation);
+            
+            // 检查动画是否完成 (一圈)
+            if (rawRotation >= Math.PI * 2 && workshopShowcaseState.onComplete) {
+              const callback = workshopShowcaseState.onComplete;
+              workshopShowcaseState.onComplete = null;
+              callback();
+            }
+          }
+        }
+
+        // 电影感展示模式下的 3D 倾斜与缩放配置
+        const showcaseTilt = 'perspective(1200px) rotateX(25deg)';
+        const showcaseTransform = workshopShowcaseState.active 
+            ? `${showcaseTilt} translate3d(${currentMoveX}px, ${currentMoveY}px, 0) scale(${currentZoom})` 
+            : 'scale(1.0) rotateX(0deg)';
+
+        // 同步底盘变换
+        if (workshopShowcaseState.active && plate) {
+          plate.style.transition = 'none';
+          plate.style.transform = showcaseTransform;
+        } else if (plate) {
+          plate.style.transition = 'transform 1s cubic-bezier(0.34, 1.56, 0.64, 1)';
+          plate.style.transform = 'scale(1.0)';
+        }
+
+        // 预先获取非展示模式下的基准中心点（用于计算 dx/dy）
+        // 如果处于展示模式，我们需要一个稳定的参考点，而不是受 transform 影响的 getBoundingClientRect
+        const baseRect = plate ? plate.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+        // 注意：如果在展示模式中，baseRect 是被缩放位移后的。
+        // 我们需要找到“原始”的中心点。
+        const screenCenterX = window.innerWidth / 2;
+        const screenCenterY = window.innerHeight / 2;
+
+        for (let i = 0; i < activeBeads.length; i++) {
+          const bead = activeBeads[i];
+          
+          let renderX = bead.x;
+          let renderY = bead.y;
+          let renderRotation = bead.rotation || 0;
+          
+          let renderScale = workshopShowcaseState.active 
+            ? workshopShowcaseState.handScale 
+            : (bead.isDragging ? 1.2 : 1.0);
+
+          if (workshopShowcaseState.active) {
+            // 关键：在展示模式下，bead.x/y 是相对于原始未变换底盘中心的物理坐标
+            // 我们只需要应用旋转即可，位移和缩放由父容器 plate 自动处理
+            const dx = (bead.x - targetX);
+            const dy = (bead.y - targetY);
+            const cos = Math.cos(showcaseRotation);
+            const sin = Math.sin(showcaseRotation);
+            
+            renderX = targetX + (dx * cos - dy * sin);
+            renderY = targetY + (dx * sin + dy * cos);
+            renderRotation += showcaseRotation;
+          }
+
+          // 将视口坐标转换为容器内相对坐标
+          // 在展示模式下，由于我们已经把 renderX/Y 保持在相对于 targetX 的位置，
+          // 而 containerRect 是随 plate 变换的，所以这里需要小心。
+          // 最简单的办法：展示模式下直接使用相对坐标定位。
+          
+          if (workshopShowcaseState.active) {
+             // 直接计算相对于 plate 中心点的偏移
+             const localX = (plate.offsetWidth / 2) + (renderX - targetX);
+             const localY = (plate.offsetHeight / 2) + (renderY - targetY);
+             bead.element.style.left = `${localX - bead.radius}px`; 
+             bead.element.style.top = `${localY - bead.radius}px`;
+          } else {
+             const localX = (renderX - containerRect.left) / plateScale;
+             const localY = (renderY - containerRect.top) / plateScale;
+             bead.element.style.left = `${localX - bead.radius}px`; 
+             bead.element.style.top = `${localY - bead.radius}px`;
+          }
+
+          if (bead.rotation !== undefined) {
+             // 移除冗余的 showcaseTilt，因为父容器 plate 已经应用了倾斜
+             // 这样珠子才能作为“整体”手串在 3D 容器中平滑旋转
+             bead.element.style.transform = `scale(${renderScale}) rotate(${renderRotation}rad)`;
+          }
+
+          if (Math.abs(bead.vx) > 5 || Math.abs(bead.vy) > 5 || (bead.rotation !== undefined && bead.rotation !== 0 && !isStrung) || workshopShowcaseState.active) {
+            allStatic = false;
+          }
+        }
+
+        // 始终保持循环运行以响应新加入的珠子或持续的轻微碰撞
+        animationFrameId = requestAnimationFrame(physicsLoop);
+      }
+
+      // 启动全局动画循环
+      animationFrameId = requestAnimationFrame(physicsLoop);
+
+      // --- 撤销按钮状态管理 ---
+      function updateUndoButtonState() {
+        const workshopUndoBtn = document.getElementById('btn-undo');
+        if (workshopUndoBtn) {
+          if (activeBeads.length === 0) {
+            workshopUndoBtn.classList.add('opacity-40', 'cursor-not-allowed', 'bg-gray-100');
+            workshopUndoBtn.classList.remove('bg-white', 'hover:bg-gray-50');
+          } else {
+            workshopUndoBtn.classList.remove('opacity-40', 'cursor-not-allowed', 'bg-gray-100');
+            workshopUndoBtn.classList.add('bg-white', 'hover:bg-gray-50');
+          }
+        }
+
+        const sandboxUndoBtn = document.getElementById('sandbox-btn-undo');
+        if (sandboxUndoBtn) {
+          const disabled = sandboxState.addedBeadIds.length === 0;
+          sandboxUndoBtn.classList.toggle('sandbox-undo-disabled', disabled);
+          sandboxUndoBtn.disabled = disabled;
+        }
+      }
+
+      // --- 撤销逻辑处理 ---
+      document.body.addEventListener('click', function(e) {
+        const sandboxUndoBtn = e.target.closest('#sandbox-btn-undo');
+        if (sandboxUndoBtn) {
+          const lastAddedId = sandboxState.addedBeadIds.pop();
+          if (!lastAddedId) return;
+
+          const beadIndex = sandboxState.beads.findIndex((item) => item.id === lastAddedId);
+          if (beadIndex === -1) {
+            updateUndoButtonState();
+            return;
+          }
+
+          const [removedBead] = sandboxState.beads.splice(beadIndex, 1);
+          if (removedBead?.element) {
+            removedBead.element.classList.add('is-removing');
+            setTimeout(() => removeElement(removedBead.element), 180);
+          }
+
+          updateSandboxCount();
+          updateSandboxSlotDecorations();
+          renderSandboxPriceDisplay();
+          updateUndoButtonState();
+          return;
+        }
+
+        const undoBtn = e.target.closest('#btn-undo');
+        if (!undoBtn) return;
+
+        // 如果没有珠子可撤销则不执行
+        if (activeBeads.length === 0) return;
+
+        // 获取并移除最后一颗弹出的珠子
+        const lastBead = activeBeads.pop();
+        
+        // 更新 UI 状态
+        updateUndoButtonState();
+        renderWorkshopMetricDisplay();
+        
+        // 更新顶部颗粒数量统计
+        const countSpan = document.getElementById('bead-count');
+        if (countSpan) {
+           const current = parseInt(countSpan.innerText) || 0;
+           countSpan.innerText = Math.max(0, current - 1);
+        }
+
+        // 撤销的反向物理动画（平滑飞回起点并消失）
+        const returnFlightTime = 0.4; // 撤销动画时间 (秒)
+        const dx = lastBead.startX - lastBead.x;
+        const dy = lastBead.startY - lastBead.y;
+        
+        const returnVx = dx / returnFlightTime;
+        const returnVy = dy / returnFlightTime;
+
+        let returnLastTime = performance.now();
+        let elapsed = 0;
+
+        function returnAnimate(currentTime) {
+          if (!lastBead.element || !lastBead.element.isConnected) {
+            return;
+          }
+
+          const dt = Math.min((currentTime - returnLastTime) / 1000, 0.03);
+          returnLastTime = currentTime;
+          elapsed += dt;
+
+          lastBead.x += returnVx * dt;
+          lastBead.y += returnVy * dt;
+
+          // 获取容器相对于视口的偏移，用于将视口坐标转换为容器内坐标
+          const beadsContainer = document.getElementById('plate-beads-container');
+          const containerRect = beadsContainer ? beadsContainer.getBoundingClientRect() : { left: 0, top: 0 };
+          const localX = lastBead.x - containerRect.left;
+          const localY = lastBead.y - containerRect.top;
+
+          // 渐隐特效
+          const progress = elapsed / returnFlightTime;
+          const opacity = Math.max(0, 1 - progress);
+          const scale = Math.max(0.5, 1 - progress * 0.5);
+
+          lastBead.element.style.left = `${localX - lastBead.radius}px`;
+          lastBead.element.style.top = `${localY - lastBead.radius}px`;
+          lastBead.element.style.opacity = opacity;
+          lastBead.element.style.transform = `scale(${scale}) rotate(${lastBead.rotation || 0}rad)`;
+
+          if (elapsed < returnFlightTime) {
+            requestTrackedFrame(returnAnimationFrameIds, returnAnimate);
+          } else {
+            // 动画结束，销毁 DOM 释放资源
+            removeElement(lastBead.element);
+          }
+        }
+
+        requestTrackedFrame(returnAnimationFrameIds, returnAnimate);
+      });
+
+        // 使用事件委托在全局监听 bead-item 的点击
+      document.body.addEventListener('click', function(e) {
+        const saveBtn = e.target.closest('#btn-save-design, #sandbox-btn-save-design');
+        if (saveBtn) {
+          // 检查登录状态
+          if (!isUserLoggedIn()) {
+            showToast('请先登录后再保存设计');
+            setTimeout(() => {
+              window.location.hash = '/login';
+            }, 1000);
+            return;
+          }
+
+          // 如果在工坊页（存在 btn-save-design）且还未成串，则拦截保存并提示
+          if (saveBtn.id === 'btn-save-design' && typeof isStrung !== 'undefined' && !isStrung) {
+             let toast = document.getElementById('toast-msg');
+             if (!toast) {
+               toast = document.createElement('div');
+               toast.id = 'toast-msg';
+               toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+               document.body.appendChild(toast);
+             }
+             toast.innerText = '请先收拢成串再保存方案!';
+             toast.style.opacity = '1';
+             setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+             return;
+          }
+
+          saveCurrentDesign();
+          return;
+        }
+
+        // 绑定保存设计弹窗事件
+        const cancelSaveBtn = e.target.closest('#btn-save-design-cancel');
+        if (cancelSaveBtn) {
+          closeSaveDesignModal();
+          return;
+        }
+
+        const confirmSaveBtn = e.target.closest('#btn-save-design-confirm');
+        if (confirmSaveBtn) {
+          const designNameInput = document.getElementById('design-name-input');
+          const designName = designNameInput ? designNameInput.value.trim() : '';
+          saveCurrentDesignWithCapture(designName);
+          return;
+        }
+
+        const saveModal = e.target.closest('#save-design-modal');
+        if (saveModal && e.target === saveModal) {
+          closeSaveDesignModal();
+          return;
+        }
+
+        const showcaseCloseBtn = e.target.closest('#btn-showcase-close');
+        if (showcaseCloseBtn) {
+          exitWorkshopShowcase();
+          return;
+        }
+
+        const beadConfigRetryBtn = e.target.closest('#workshop-bead-config-retry');
+        if (beadConfigRetryBtn) {
+          ensureWorkshopBeadConfigs(true);
+          return;
+        }
+
+        const createDesignBtn = e.target.closest('#designs-create-entry');
+        if (createDesignBtn && document.body.getAttribute('data-route') === '/designs') {
+          window.location.hash = '/';
+          return;
+        }
+
+        const openDesignBtn = e.target.closest('[data-action="open-design"]');
+        if (openDesignBtn) {
+          const recordId = openDesignBtn.getAttribute('data-design-record-id') || '';
+          const route = document.body.getAttribute('data-route');
+          let record = null;
+          
+          if (route === '/designs') {
+            record = designSaveState.records.find((item) => item.id === recordId);
+          } else if (route === '/inspiration') {
+            record = designSaveState.publicRecords.find((item) => item.id === recordId);
+          }
+          
+          if (record) {
+            openSavedDesign(record);
+          } else if (route === '/inspiration') {
+             // 如果没找到内存里的记录，尝试通过 ID 跳转并由 restore 逻辑加载
+             window.sessionStorage.setItem('zen-design-open-record-id', recordId);
+             const designCard = openDesignBtn.closest('[data-route]');
+             const targetRoute = designCard ? designCard.getAttribute('data-route') : '/';
+             window.location.hash = targetRoute; 
+          }
+          return;
+        }
+
+        const designCard = e.target.closest('[data-design-record-id]');
+        if (designCard && !e.target.closest('button')) {
+          const route = document.body.getAttribute('data-route');
+          if (route === '/designs' || route === '/inspiration') {
+            const recordId = designCard.getAttribute('data-design-record-id') || '';
+            let record = null;
+            if (route === '/designs') {
+              record = designSaveState.records.find((item) => item.id === recordId);
+            } else {
+              record = designSaveState.publicRecords.find((item) => item.id === recordId);
+            }
+            
+            if (record) {
+              openSavedDesign(record);
+            } else if (route === '/inspiration') {
+               window.sessionStorage.setItem('zen-design-open-record-id', recordId);
+               const targetRoute = designCard.getAttribute('data-route') || '/';
+               window.location.hash = targetRoute;
+            }
+            return;
+          }
+        }
+
+        const deleteDesignBtn = e.target.closest('[data-action="delete-design"]');
+        if (deleteDesignBtn && document.body.getAttribute('data-route') === '/designs') {
+          const recordId = deleteDesignBtn.getAttribute('data-design-record-id') || '';
+          removeSavedDesign(recordId);
+          return;
+        }
+
+        const togglePublicBtn = e.target.closest('[data-action="toggle-public"]');
+        if (togglePublicBtn && document.body.getAttribute('data-route') === '/designs') {
+          const recordId = togglePublicBtn.getAttribute('data-design-record-id') || '';
+          toggleDesignPublic(recordId);
+          return;
+        }
+
+        const sandboxPlacedBead = e.target.closest('.sandbox-placed-bead');
+        if (sandboxPlacedBead && isSandboxRoute()) {
+          const bead = sandboxState.beads.find((item) => item.element === sandboxPlacedBead);
+          if (bead) {
+            const shouldSuppressClick = (
+              sandboxState.suppressClickBeadId === bead.id &&
+              performance.now() < sandboxState.suppressClickUntil
+            );
+            if (shouldSuppressClick) {
+              sandboxState.suppressClickBeadId = null;
+              sandboxState.suppressClickUntil = 0;
+              return;
+            }
+            activateSandboxBeadFeedback(bead);
+          }
+          return;
+        }
+
+        // --- 沙盒页面点位排列逻辑 ---
+        const addToCartBtn = e.target.closest('button.bg-zen-orange');
+        if (addToCartBtn) {
+          if (!isUserLoggedIn()) {
+            showToast('请先登录后再加入购物车');
+            setTimeout(() => {
+              window.location.hash = '/login';
+            }, 1000);
+            return;
+          }
+          // 原有的购物车逻辑...
+        }
+
+        const buyNowBtn = e.target.closest('button.bg-black');
+        if (buyNowBtn && buyNowBtn.innerText.includes('打包带走')) {
+          if (!isUserLoggedIn()) {
+            showToast('请先登录后再购买');
+            setTimeout(() => {
+              window.location.hash = '/login';
+            }, 1000);
+            return;
+          }
+          // 原有的购买逻辑...
+        }
+
+        const sandboxBeadItem = e.target.closest('.sandbox-bead-item');
+        if (sandboxBeadItem) {
+          if (!isSandboxRoute()) return;
+          addSandboxBeadFromItem(sandboxBeadItem);
+          return;
+        }
+
+        // --- 清空容器按钮逻辑 ---
+        const clearBtn = e.target.closest('#btn-clear-beads');
+        if (clearBtn) {
+          if (isSandboxRoute()) {
+            resetSandboxState(true);
+            updateUndoButtonState();
+            return;
+          }
+
+          resetTransientBeadState();
+          updateUndoButtonState();
+          return;
+        }
+
+        // --- 收藏成串按钮逻辑 ---
+        const stringBtn = e.target.closest('#btn-string-beads');
+        if (stringBtn) {
+          if (!isStrung) {
+             const currentMetrics = window.__workshopMetricState?.metrics || { beadCount: 0, handCircumferenceCm: 0 };
+             
+             // 如果容器里一颗珠子都没有
+             if (currentMetrics.beadCount === 0) {
+                 let toast = document.getElementById('toast-msg');
+                 if (!toast) {
+                   toast = document.createElement('div');
+                   toast.id = 'toast-msg';
+                   toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+                   document.body.appendChild(toast);
+                 }
+                 toast.innerText = '选择下方珠子抛入容器';
+                 toast.style.opacity = '1';
+                 setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+                 return;
+             }
+
+             if (currentMetrics.beadCount < 8) {
+                 let toast = document.getElementById('toast-msg');
+                 if (!toast) {
+                   toast = document.createElement('div');
+                   toast.id = 'toast-msg';
+                   toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+                   document.body.appendChild(toast);
+                 }
+                 toast.innerText = '最少需要8颗珠子才能成串哦';
+                 toast.style.opacity = '1';
+                 setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+                 return;
+             }
+             if (currentMetrics.beadCount > 35 || currentMetrics.handCircumferenceCm > 29) {
+                 let toast = document.getElementById('toast-msg');
+                 if (!toast) {
+                   toast = document.createElement('div');
+                   toast.id = 'toast-msg';
+                   toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+                   document.body.appendChild(toast);
+                 }
+                 toast.innerText = currentMetrics.beadCount > 35 ? '手串最多容纳 35 颗珠子！' : '手围最长 29 cm！';
+                 toast.style.opacity = '1';
+                 setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+                 return;
+             }
+          }
+
+          isStrung = !isStrung;
+          stringBtn.innerText = isStrung ? '解开盘珠' : '收藏成串';
+          
+          if (!isStrung) {
+            // 解开时，重置状态
+            isRigidLocked = false;
+            globalRotationOffset = 0;
+            // 给予随机散射速度，让珠子自然散开
+            activeBeads.forEach(bead => {
+              bead.vx = (Math.random() - 0.5) * 800;
+              bead.vy = (Math.random() - 0.5) * 800;
+            });
+          }
+          return;
+        }
+
+        // 跳过撤销按钮的点击
+        if (e.target.closest('#btn-undo')) return;
+
+        const workshopBead = e.target.closest('[data-bead-overlay="workshop"]');
+          if (workshopBead && isWorkshopRoute()) {
+            const bead = activeBeads.find((item) => item.element === workshopBead);
+            if (bead && bead.inPlate) {
+              if (isStrung) {
+                isRigidLocked = false;
+              }
+              return;
+            }
+          }
+
+        const beadItem = e.target.closest('.bead-item');
+        if (!beadItem) return;
+        if (document.body.getAttribute('data-route') !== '/') return;
+
+        const plate = document.getElementById('target-plate');
+        if (!plate) return;
+
+        const imgSrc = beadItem.dataset.beadImg;
+        if (!imgSrc) return;
+        const beadMeta = extractWorkshopBeadMetricMeta(beadItem);
+
+        // --- 校验：手串最多容纳35颗，手围最长29cm ---
+        const currentMetrics = window.__workshopMetricState?.metrics || { beadCount: 0, handCircumferenceCm: 0 };
+        const newCount = currentMetrics.beadCount + 1;
+        const addedCm = (beadMeta && beadMeta.diameterMm) ? (beadMeta.diameterMm / 10) : 0;
+        const newHandCm = currentMetrics.handCircumferenceCm + addedCm;
+
+        let toastMsg = '';
+        if (newCount > 35) {
+            toastMsg = '手串最多容纳 35 颗珠子！';
+        } else if (newHandCm > 29) {
+            toastMsg = '手围最长 29 cm！';
+        }
+
+        if (toastMsg) {
+            let toast = document.getElementById('toast-msg');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'toast-msg';
+                toast.className = 'fixed top-1/4 left-1/2 transform -translate-x-1/2 bg-black/70 text-white text-xs px-4 py-2 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+                document.body.appendChild(toast);
+            }
+            toast.innerText = toastMsg;
+            toast.style.opacity = '1';
+            setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+            return;
+        }
+
+        // 获取起点和终点位置
+        const startRect = beadItem.getBoundingClientRect();
+        const startX = startRect.left + startRect.width / 2;
+        const startY = startRect.top + startRect.height / 2;
+
+        const targetRect = plate.getBoundingClientRect();
+        const targetX = targetRect.left + targetRect.width / 2;
+        const targetY = targetRect.top + targetRect.height / 2;
+
+        // 物理参数 (无重力)
+        const bounceFactor = 0.8; 
+        const flightTime = 0.5; // 预期到达盘子中心的时间
+        
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+        
+        // 给予初始向上的发射速度
+        let vx = dx / flightTime;
+        let vy = dy / flightTime;
+
+        const diameterMm = beadMeta?.diameterMm;
+        const pixelSize = getBeadPixelSize(diameterMm); 
+        const beadRadius = pixelSize / 2;
+
+        // 根据半径设置 z-index：半径越大（珠子越大），层级越低，确保大珠子不会覆盖在小珠子上方
+        // 基准 z-index 为 40，根据半径反向偏移
+        const baseZIndex = 40;
+        const zIndexOffset = Math.floor(beadRadius / 2);
+        const zIndex = Math.max(10, baseZIndex - zIndexOffset);
+
+        // 先登记业务统计，再补视觉与物理节点，确保顶部显示尽快刷新
+        const newBead = {
+          element: null,
+          code: beadItem.dataset.beadCode || beadItem.dataset.beadName || '',
+          name: beadItem.dataset.beadName || '珠子',
+          type: beadItem.dataset.beadType || 'round-bead',
+          color: beadItem.dataset.beadColor || 'unknown',
+          material: beadItem.dataset.beadMaterial || 'unknown',
+          imgSrc,
+          x: startX,
+          y: startY,
+          vx: vx,
+          vy: vy,
+          radius: beadRadius,
+          bounceFactor: bounceFactor,
+          inPlate: false,
+          startX: startX, // 记录起点供撤销使用
+          startY: startY,
+          isDragging: false, // 拖拽状态
+          sourceItem: beadItem,
+          customText: beadItem.dataset.beadCustomText || '',
+          customPattern: beadItem.dataset.beadCustomPattern || '',
+          diameterMm: diameterMm,
+          priceYuan: beadMeta?.priceYuan,
+          zIndex: zIndex
+        };
+        
+        activeBeads.push(newBead);
+
+        // 更新页面上的颗数统计
+        const countSpan = document.getElementById('bead-count');
+        if(countSpan) {
+           const current = parseInt(countSpan.innerText) || 0;
+           countSpan.innerText = current + 1;
+        }
+        
+        // 更新撤销按钮状态
+        updateUndoButtonState();
+        renderWorkshopMetricDisplay();
+        setTimeout(initAudio, 0);
+
+        // 创建飞行的珠子元素
+        const flyingBead = document.createElement('img');
+        flyingBead.crossOrigin = "Anonymous";
+        flyingBead.src = imgSrc;
+        flyingBead.className = 'absolute object-contain rounded-full drop-shadow-xl transition-opacity transition-transform pointer-events-auto';
+        flyingBead.style.zIndex = zIndex;
+        flyingBead.style.width = `${pixelSize}px`;
+        flyingBead.style.height = `${pixelSize}px`;
+        flyingBead.dataset.beadOverlay = 'workshop';
+        flyingBead.draggable = false;
+        flyingBead.style.touchAction = 'none';
+        
+        const beadsContainer = document.getElementById('plate-beads-container');
+        if (beadsContainer) {
+          beadsContainer.appendChild(flyingBead);
+        } else {
+          document.body.appendChild(flyingBead);
+        }
+        newBead.element = flyingBead;
+      });
+      
+      // 每次路由变化后也检查一下撤销按钮状态
+      window.addEventListener('route:before-render', () => {
+        resetTransientBeadState();
+        updateUndoButtonState();
+        removeElement(document.getElementById('design-save-toast'));
+        beadConfigRuntimeApi?.clearWorkshopBeadConfigStatus(document);
+      });
+
+      window.addEventListener('route:rendered', async () => {
+         if (isWorkshopRoute() || isSandboxRoute()) {
+           if (isSandboxRoute()) {
+             initSandboxBoard();
+             ensureSandboxPriceCatalog();
+           }
+           await ensureWorkshopBeadConfigs();
+           
+           const tabContainer = document.getElementById('workshop-category-tabs');
+           if (!tabContainer || tabContainer.children.length === 0) {
+             await beadConfigRuntimeApi?.mountCategoryTabs({ document, fetchImpl: window.fetch.bind(window), currentType: beadConfigState.currentType });
+           } else {
+             const activeTab = tabContainer.querySelector('.category-tab.font-bold');
+             if (activeTab && activeTab.dataset.category !== beadConfigState.currentType) {
+                beadConfigState.currentType = activeTab.dataset.category;
+             }
+           }
+           renderBeadSidebarAndGrid();
+         }
+
+         if (document.body.getAttribute('data-route') === '/inspiration') {
+           loadPublicDesigns();
+           
+           // 绑定灵感页 Tab 切换
+           const tabDesigner = document.getElementById('inspiration-tab-designer');
+           const tabCustomer = document.getElementById('inspiration-tab-customer');
+           
+           if (tabDesigner && tabCustomer) {
+             tabDesigner.addEventListener('click', () => {
+               tabDesigner.classList.remove('opacity-60');
+               tabDesigner.querySelector('.tab-indicator').classList.replace('bg-transparent', 'bg-[#A67C52]');
+               tabCustomer.classList.add('opacity-60');
+               tabCustomer.querySelector('.tab-indicator').classList.replace('bg-[#A67C52]', 'bg-transparent');
+               loadPublicDesigns();
+             });
+             
+             tabCustomer.addEventListener('click', () => {
+               tabCustomer.classList.remove('opacity-60');
+               tabCustomer.querySelector('.tab-indicator').classList.replace('bg-transparent', 'bg-[#A67C52]');
+               tabDesigner.classList.add('opacity-60');
+               tabDesigner.querySelector('.tab-indicator').classList.replace('bg-[#A67C52]', 'bg-transparent');
+               // 优秀客订暂时显示空或加载其他数据
+               renderInspirationPage([]); 
+             });
+           }
+         }
+
+         if (document.body.getAttribute('data-route') === '/cart') {
+           // 等待认证服务初始化
+           if (typeof AuthService !== 'undefined' && typeof AuthService.whenReady === 'function') {
+             AuthService.whenReady().then(() => {
+               const loginPrompt = document.getElementById('cart-login-prompt');
+               const emptyState = document.getElementById('cart-empty-state');
+               if (loginPrompt && emptyState) {
+                 if (!isUserLoggedIn()) {
+                   loginPrompt.classList.remove('hidden');
+                   emptyState.classList.add('hidden');
+                 } else {
+                   loginPrompt.classList.add('hidden');
+                   emptyState.classList.remove('hidden');
+                 }
+               }
+             });
+           }
+         }
+
+         if (document.body.getAttribute('data-route') === '/designs') {
+           // 等待认证服务初始化
+           if (typeof AuthService !== 'undefined' && typeof AuthService.whenReady === 'function') {
+             AuthService.whenReady().then(async () => {
+               const records = await loadDesignRecords();
+               renderDesignsPage(records);
+             });
+           } else {
+             const records = await loadDesignRecords();
+             renderDesignsPage(records);
+           }
+         } else {
+           // 只有当明确从“我的设计”点击打开（存在 pending ID）时才触发回显，正常进入保持空白
+           if (window.sessionStorage.getItem('zen-design-open-record-id')) {
+             restoreLatestDesignForRoute(getCurrentDesignRoute());
+           }
+         }
+         renderWorkshopMetricDisplay();
+         setSaveButtonLoading(false);
+         setTimeout(updateUndoButtonState, 50);
+      });
+
+      window.addEventListener('sandbox:price-catalog-updated', (event) => {
+        ensureSandboxPriceCatalog(!event?.detail?.catalog, event?.detail?.catalog || null);
+      });
+
+      window.addEventListener('designs:records-updated', async () => {
+        if (document.body.getAttribute('data-route') !== '/designs') {
+          return;
+        }
+        const records = await loadDesignRecords();
+        renderDesignsPage(records);
+      });
+
+      document.body.addEventListener('input', (event) => {
+        if (event.target?.id === 'design-search-input') {
+          renderDesignsPage();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (isSandboxRoute()) {
+          measureSandboxSlots();
+          syncSandboxBeads(false);
+        }
+      });
+
+      window.addEventListener('online', flushPendingDesignSaves);
+
+      document.addEventListener('beadCategorySelected', (e) => {
+        beadConfigState.currentType = e.detail.category;
+        beadConfigState.currentColor = '当前使用';
+        renderBeadSidebarAndGrid();
+      });
+
+      document.body.addEventListener('click', (e) => {
+        const colorTab = e.target.closest('.sidebar-color-tab');
+        if (colorTab) {
+          beadConfigState.currentColor = colorTab.dataset.color;
+          renderBeadSidebarAndGrid();
+        }
+      });
+
+      document.body.addEventListener('click', (e) => {
+        const showcaseCloseBtn = e.target.closest('#btn-showcase-close');
+        if (showcaseCloseBtn) {
+          exitWorkshopShowcase();
+          return;
+        }
+      });
+
+      function finalizeWorkshopDrag(pointerId) {
+        if (!draggedBead) return;
+        if (draggedBead.pointerId != null && pointerId != null && pointerId !== draggedBead.pointerId) return;
+
+        draggedBead.isDragging = false;
+
+        const inPlateSize = getInPlateBeadPixelSize(draggedBead.diameterMm);
+        if (Number.isFinite(inPlateSize) && inPlateSize > 0) {
+          draggedBead.radius = inPlateSize / 2;
+          if (draggedBead.element) {
+            draggedBead.element.style.width = `${inPlateSize}px`;
+            draggedBead.element.style.height = `${inPlateSize}px`;
+          }
+        }
+
+        if (isStrung) isRigidLocked = false;
+
+        if (draggedBead.element) {
+          draggedBead.element.style.zIndex = '40';
+          if (isStrung) {
+            draggedBead.element.style.transform = `scale(1.0) rotate(${draggedBead.rotation || 0}rad)`;
+          } else {
+            draggedBead.element.style.transform = `scale(1.0)`;
+          }
+
+          if (draggedBead.element.releasePointerCapture && draggedBead.pointerId != null) {
+            try {
+              draggedBead.element.releasePointerCapture(draggedBead.pointerId);
+            } catch (_) {}
+          }
+        }
+
+        draggedBead.pointerId = null;
+        draggedBead = null;
+      }
+
+      window.addEventListener('pointerdown', (e) => {
+        const sandboxPlacedBead = e.target.closest('.sandbox-placed-bead');
+        if (sandboxPlacedBead && isSandboxRoute()) {
+          // 区分点击和拖拽起始
+          if (beginSandboxDrag(e, sandboxPlacedBead)) {
+            e.preventDefault();
+          }
+          return;
+        }
+
+        if (!isWorkshopRoute()) return;
+
+        // 1. 检查是否点击了珠子
+        const workshopBeadEl = e.target.closest('[data-bead-overlay="workshop"]');
+        if (workshopBeadEl) {
+          const bead = activeBeads.find(b => b.element === workshopBeadEl);
+          if (bead) {
+            draggedBead = bead;
+            draggedBead.isDragging = true;
+            draggedBead.pointerId = e.pointerId;
+            draggedBead.element.style.zIndex = '60';
+
+            // 按下时恢复原始大小 (例如 6mm -> 20px)
+            const originalSize = getBeadPixelSize(draggedBead.diameterMm);
+            draggedBead.radius = originalSize / 2;
+            if (draggedBead.element) {
+              draggedBead.element.style.width = `${originalSize}px`;
+              draggedBead.element.style.height = `${originalSize}px`;
+            }
+            if (isStrung) isRigidLocked = false;
+
+            // 记录拖拽起始状态
+            lastDragX = e.clientX;
+            lastDragY = e.clientY;
+            lastDragTime = performance.now();
+
+            if (isStrung) {
+              draggedBead.element.style.transform = `scale(1.0) rotate(${draggedBead.rotation || 0}rad)`;
+            } else {
+              draggedBead.element.style.transform = `scale(1.0)`;
+            }
+
+            if (draggedBead.element.setPointerCapture) {
+              try {
+                draggedBead.element.setPointerCapture(e.pointerId);
+              } catch (_) {}
+            }
+            e.preventDefault();
+            return;
+          }
+        }
+
+        // 2. 检查是否点击了按钮或操作区
+        const isButton = e.target.closest('button, .workshop-toolbar, .bead-selector-panel');
+        if (isButton) return;
+
+        // 3. 启动背景旋转模式 (仅在成串模式下有效)
+        if (isStrung) {
+          const plate = document.getElementById('target-plate');
+          if (plate) {
+            const rect = plate.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            isRotatingBg = true;
+            lastRotationPointerAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+            isRigidLocked = false; // 解锁物理引擎以便实时更新
+            e.preventDefault();
+          }
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointermove', (e) => {
+        if (sandboxState.drag) {
+          if (updateSandboxDrag(e)) {
+            e.preventDefault();
+          }
+          return;
+        }
+
+        if (!isWorkshopRoute()) return;
+
+        // 处理背景旋转
+        if (isRotatingBg && isStrung) {
+          const plate = document.getElementById('target-plate');
+          if (plate) {
+            const rect = plate.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            
+            const currentAngle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+            let deltaAngle = currentAngle - lastRotationPointerAngle;
+            
+            // 处理跨越 -PI/PI 边界的情况
+            while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
+            while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
+            
+            globalRotationOffset += deltaAngle;
+            lastRotationPointerAngle = currentAngle;
+            e.preventDefault();
+            return;
+          }
+        }
+
+        if (!draggedBead) return;
+        e.preventDefault();
+
+        // 更新缩放与旋转（确保拖拽过程中也保持放大效果）
+        if (isStrung) {
+          draggedBead.element.style.transform = `scale(1.2) rotate(${draggedBead.rotation || 0}rad)`;
+        } else {
+          draggedBead.element.style.transform = `scale(1.2)`;
+        }
+        
+        const plate = document.getElementById('target-plate');
+        if (!plate) return;
+        const targetRect = plate.getBoundingClientRect();
+        const centerX = targetRect.left + targetRect.width / 2;
+        const centerY = targetRect.top + targetRect.height / 2;
+        const targetRadius = targetRect.width / 2;
+        const plateScale = targetRect.width / plate.offsetWidth;
+
+        // 计算物理速度 (用于自由模式的抛出效果)
+        const now = performance.now();
+        const dt = Math.max(0.001, (now - lastDragTime) / 1000);
+        const vx = (e.clientX - lastDragX) / dt;
+        const vy = (e.clientY - lastDragY) / dt;
+        
+        lastDragX = e.clientX;
+        lastDragY = e.clientY;
+        lastDragTime = now;
+
+        // 限制拖拽位置在底盘边界内 (考虑当前缩放比例)
+        const dx = e.clientX - centerX;
+        const dy = e.clientY - centerY;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const maxAllowedDist = targetRadius - (draggedBead.radius * plateScale) - 2; // 预留 2px 缓冲
+
+        if (dist > maxAllowedDist) {
+          const angle = Math.atan2(dy, dx);
+          draggedBead.x = centerX + Math.cos(angle) * maxAllowedDist;
+          draggedBead.y = centerY + Math.sin(angle) * maxAllowedDist;
+          // 撞墙速度损失
+          draggedBead.vx = 0;
+          draggedBead.vy = 0;
+        } else {
+          draggedBead.x = e.clientX;
+          draggedBead.y = e.clientY;
+          // 更新速度
+          if (!isStrung) {
+            draggedBead.vx = vx;
+            draggedBead.vy = vy;
+          }
+        }
+
+        if (isStrung) {
+          // 计算鼠标当前位置在盘子中的极角 (使用原始鼠标坐标计算极角，以便更好的排序体验)
+          let angle = Math.atan2(e.clientY - centerY, e.clientX - centerX);
+          // 转换角度系统：从顶部（-PI/2）开始为 0，顺时针增加
+          let normalizedAngle = angle + Math.PI / 2;
+          if (normalizedAngle < 0) normalizedAngle += Math.PI * 2;
+
+          // 根据角度计算它应该在数组中的索引
+          let expectedIndex = Math.round((normalizedAngle / (Math.PI * 2)) * activeBeads.length);
+          if (expectedIndex >= activeBeads.length) expectedIndex = 0;
+
+          // 如果索引发生变化，则在数组中移动该珠子，其他珠子会自动在下一帧补位
+          const currentIndex = activeBeads.indexOf(draggedBead);
+          if (currentIndex !== expectedIndex) {
+            activeBeads.splice(currentIndex, 1);
+            activeBeads.splice(expectedIndex, 0, draggedBead);
+          }
+        }
+      }, { passive: false });
+
+      window.addEventListener('pointerup', (e) => {
+        isRotatingBg = false;
+        if (sandboxState.drag) {
+          finishSandboxDrag(e);
+          return;
+        }
+
+        finalizeWorkshopDrag(e.pointerId);
+      });
+
+      window.addEventListener('pointercancel', (e) => {
+        isRotatingBg = false;
+        finalizeWorkshopDrag(e.pointerId);
+      });
+
+      window.addEventListener('blur', () => {
+        finalizeWorkshopDrag(null);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          finalizeWorkshopDrag(null);
+        }
+      });
+
+      // 处理移动端音频初始化
+      document.body.addEventListener('pointerdown', initAudio, { once: true });
+      document.body.addEventListener('touchstart', initAudio, { once: true });
+
+      // 初始化底盘垂直居中监听
+      initLayoutCentering();
+    })();
+  </script>
+</body>
+</html>

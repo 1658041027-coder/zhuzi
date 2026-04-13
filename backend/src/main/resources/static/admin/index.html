@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>珠子工坊后台管理系统</title>
+  <link rel="stylesheet" href="/admin/styles.css" />
+  <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+</head>
+<body>
+  <div class="admin-app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">Z</div>
+        <div>
+          <h1>珠子工坊后台</h1>
+          <p>管理系统</p>
+        </div>
+      </div>
+
+      <nav class="menu">
+        <button type="button" class="menu-item is-active" data-view="dashboard">仪表盘</button>
+        <button type="button" class="menu-item" data-view="designs">设计管理</button>
+        <button type="button" class="menu-item" data-view="catalog">价格表管理</button>
+        <button type="button" class="menu-item" data-view="beads">珠子配置</button>
+        <button type="button" class="menu-item" data-view="bead-categories">珠子分类</button>
+        <button type="button" class="menu-item" data-view="containers">容器管理</button>
+        <button type="button" class="menu-item" data-view="customer-services">客服管理</button>
+        <button type="button" class="menu-item" data-view="tutorials">教程管理</button>
+        <button type="button" class="menu-item" data-view="users">用户管理</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-user" id="sidebar-admin-user">未登录</div>
+        <button type="button" id="btn-admin-logout" class="ghost-btn">退出登录</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div>
+          <h2 id="page-title">仪表盘</h2>
+          <p id="page-subtitle">查看设计记录与价格配置概况</p>
+        </div>
+        <div class="inline-actions">
+          <select id="language-switcher" class="text-input language-select">
+            <option value="zh">中文</option>
+            <option value="en">English</option>
+          </select>
+          <button type="button" id="btn-refresh-data" class="primary-btn">刷新数据</button>
+        </div>
+      </header>
+
+      <section id="view-dashboard" class="view-panel is-active">
+        <div class="card-grid">
+          <article class="stat-card">
+            <span class="stat-label">设计总数</span>
+            <strong class="stat-value" id="stat-design-total">--</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">工坊设计</span>
+            <strong class="stat-value" id="stat-workshop-total">--</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">沙盒设计</span>
+            <strong class="stat-value" id="stat-sandbox-total">--</strong>
+          </article>
+          <article class="stat-card">
+            <span class="stat-label">启用价格项</span>
+            <strong class="stat-value" id="stat-catalog-total">--</strong>
+          </article>
+        </div>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>系统概况</h3>
+          </div>
+          <div class="summary-list">
+            <div class="summary-item">
+              <span>价格表总数</span>
+              <strong id="summary-price-total">--</strong>
+            </div>
+            <div class="summary-item">
+              <span>最近设计更新时间</span>
+              <strong id="summary-last-updated">--</strong>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-designs" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>设计记录列表</h3>
+            <div class="inline-actions">
+              <input id="design-search-keyword" class="text-input" type="text" placeholder="搜索设计名称、路由或珠子名称" />
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>设计名称</th>
+                  <th>用户ID</th>
+                  <th>来源</th>
+                  <th>珠子数量</th>
+                  <th>珠子摘要</th>
+                  <th>是否公开</th>
+                  <th>购买数</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="design-table-body">
+                <tr><td colspan="9" class="empty-cell">暂无设计记录</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-catalog" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <h3>沙盒价格表</h3>
+            <div class="inline-actions">
+              <button type="button" id="btn-add-catalog-row" class="ghost-btn">新增一行</button>
+              <button type="button" id="btn-save-catalog" class="primary-btn">保存价格表</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>启用</th>
+                  <th>编码</th>
+                  <th>名称</th>
+                  <th>别名</th>
+                  <th>单价（元）</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-table-body">
+                <tr><td colspan="6" class="empty-cell">暂无价格表数据</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-beads" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>六个元素独立珠子配置</h3>
+              <p class="panel-tip">一行一条配置，支持名字、类型、色系、尺寸、图片和操作管理</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="btn-add-bead-config" class="ghost-btn">新增配置</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table bead-config-table">
+              <thead>
+                <tr>
+                  <th>序号</th>
+                  <th>名字</th>
+                  <th>类型</th>
+                  <th>色系</th>
+                  <th>价格</th>
+                  <th>序列</th>
+                  <th>尺寸（mm）</th>
+                  <th>图片</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="bead-config-grid">
+                <tr><td colspan="9" class="empty-cell">加载珠子配置中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-bead-categories" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>珠子类型管理</h3>
+              <p class="panel-tip">用于维护如水晶、沉香等珠子类型</p>
+            </div>
+            <button type="button" id="btn-add-bead-type" class="ghost-btn">新增类型</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>启用</th>
+                  <th>类型名称</th>
+                  <th>排序</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="bead-type-table-body">
+                <tr><td colspan="5" class="empty-cell">暂无珠子类型</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>珠子色系管理</h3>
+              <p class="panel-tip">用于维护如紫色系、绿色系等珠子色系</p>
+            </div>
+            <button type="button" id="btn-add-bead-color" class="ghost-btn">新增色系</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>启用</th>
+                  <th>色系名称</th>
+                  <th>排序</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="bead-color-table-body">
+                <tr><td colspan="5" class="empty-cell">暂无珠子色系</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+      <section id="view-containers" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>容器管理</h3>
+              <p class="panel-tip">用于管理工坊或沙盒的容器名及图片</p>
+            </div>
+            <button type="button" id="btn-add-container" class="ghost-btn">新增容器</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>序号</th>
+                  <th>容器名称</th>
+                  <th>图片</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="container-table-body">
+                <tr><td colspan="5" class="empty-cell">加载容器中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-customer-services" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>客服管理</h3>
+              <p class="panel-tip">用于管理客服名称和客服二维码图片</p>
+            </div>
+            <button type="button" id="btn-add-customer-service" class="ghost-btn">新增客服</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>序号</th>
+                  <th>客服名称</th>
+                  <th>二维码</th>
+                  <th>更新时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="customer-service-table-body">
+                <tr><td colspan="5" class="empty-cell">加载客服数据中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-tutorials" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>串珠教程管理</h3>
+              <p class="panel-tip">支持富文本编辑、封面上传、正文图片管理、拖拽排序和实时预览</p>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="btn-add-tutorial" class="ghost-btn">新增教程</button>
+              <button type="button" id="btn-save-tutorial" class="primary-btn">保存教程</button>
+            </div>
+          </div>
+
+          <div class="tutorial-layout">
+            <div class="tutorial-sidebar">
+              <div class="tutorial-list-head">
+                <h4>教程列表</h4>
+                <span id="tutorial-list-count" class="category-tag">0 条</span>
+              </div>
+              <div id="tutorial-list" class="tutorial-list"></div>
+            </div>
+
+            <div class="tutorial-editor">
+              <div class="tutorial-basic-grid">
+                <label class="form-item">
+                  <span>教程标题</span>
+                  <input id="tutorial-title" class="text-input" type="text" maxlength="120" placeholder="请输入教程标题" />
+                </label>
+                <label class="form-item">
+                  <span>状态</span>
+                  <select id="tutorial-status" class="text-input">
+                    <option value="DRAFT">草稿</option>
+                    <option value="PUBLISHED">发布</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-item">
+                <span>富文本教程内容</span>
+                <div id="tutorial-editor-container" class="tutorial-quill-editor"></div>
+                <textarea id="tutorial-textarea" name="contentHtml" style="display:none;"></textarea>
+              </div>
+
+              <div class="form-item">
+                <span>实时预览</span>
+                <div id="tutorial-preview" class="tutorial-preview"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-users" class="view-panel">
+        <section class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>用户管理</h3>
+              <p class="panel-tip">管理注册用户的信息、状态和权限</p>
+            </div>
+            <div class="inline-actions">
+              <input id="user-search-keyword" class="text-input" type="text" placeholder="搜索用户名" />
+              <button type="button" id="btn-batch-delete-users" class="danger-btn" style="display:none;">批量删除</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th width="40"><input type="checkbox" id="user-select-all" /></th>
+                  <th>ID</th>
+                  <th>头像</th>
+                  <th>用户名</th>
+                  <th>昵称</th>
+                  <th>注册时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="user-table-body">
+                <tr><td colspan="7" class="empty-cell">加载用户数据中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination-controls" id="user-pagination" style="display:flex; justify-content:center; gap:10px; margin-top:15px;">
+            <!-- 分页按钮 -->
+          </div>
+        </section>
+      </section>
+
+    </main>
+  </div>
+
+  <div id="login-modal" class="modal is-visible">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>管理员登录</h3>
+        <p>请输入后台账号密码进入管理系统</p>
+      </div>
+      <form id="login-form" class="form-grid">
+        <label class="form-item">
+          <span>账号</span>
+          <input id="login-username" class="text-input" type="text" value="admin" autocomplete="username" />
+        </label>
+        <label class="form-item">
+          <span>密码</span>
+          <input id="login-password" class="text-input" type="password" value="admin123" autocomplete="current-password" />
+        </label>
+        <button type="submit" class="primary-btn full-width">登录后台</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="detail-modal" class="modal">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h3 id="detail-title">设计详情</h3>
+          <p id="detail-subtitle">查看设计记录完整 JSON</p>
+        </div>
+        <button type="button" id="btn-close-detail" class="ghost-btn">关闭</button>
+      </div>
+      <pre id="detail-json" class="json-viewer">{}</pre>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <div id="user-modal" class="modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="user-modal-title">编辑用户</h3>
+      </div>
+      <div class="modal-body">
+        <form id="user-form">
+          <input type="hidden" id="user-id" />
+          <div class="form-group">
+            <label>用户名</label>
+            <input type="text" id="user-username" class="text-input" disabled style="background:#f5f5f5; cursor:not-allowed;" />
+          </div>
+          <div class="form-group">
+            <label>昵称</label>
+            <input type="text" id="user-nickname" class="text-input" placeholder="输入昵称" required />
+          </div>
+          <div class="form-group">
+            <label>用户头像</label>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <img id="user-avatar-preview" src="" alt="头像预览" style="width:50px; height:50px; border-radius:50%; object-fit:cover; display:none;" />
+              <input type="file" id="user-avatar-upload" class="text-input" accept="image/jpeg, image/png, image/webp" />
+            </div>
+            <p style="font-size:12px; color:#888; margin-top:4px;">仅支持 JPG/PNG/WebP 格式，最大 2MB</p>
+          </div>
+        </form>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="ghost-btn" id="btn-user-cancel">取消</button>
+        <button type="button" class="primary-btn" id="btn-user-save">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/quill@1.3.6/dist/quill.js"></script>
+  <script src="/admin/app.js"></script>
+</body>
+</html>

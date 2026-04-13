@@ -1,0 +1,538 @@
+<template>
+	<view class="page">
+		<view class="content">
+			<view class="stats-bar">
+				<view class="price-group">
+					<text class="stats-label">预估价格</text>
+					<text class="price-value">¥ 0</text>
+				</view>
+				<view class="stats-inline">
+					<text class="stats-inline-text">手围 <text class="stats-strong">0.0cm</text></text>
+					<text class="stats-divider">|</text>
+					<text class="stats-inline-text">颗数 <text class="stats-strong">0</text></text>
+				</view>
+				<view class="guide-entry">
+					<text class="guide-text">指南</text>
+					<view class="guide-icon">
+						<text class="guide-icon-text">i</text>
+					</view>
+				</view>
+			</view>
+
+			<view class="hero-section">
+				<view class="plate">
+					<text class="plate-hint">选择下方珠子抛入容器</text>
+					<view class="undo-btn">
+						<text class="undo-icon">↶</text>
+					</view>
+				</view>
+
+				<view class="canvas-toolbar">
+					<view class="toolbar-left">
+						<view class="tool-btn">
+							<text class="tool-icon">✎</text>
+						</view>
+						<view class="tool-btn">
+							<text class="tool-icon">🗑</text>
+						</view>
+						<view class="tool-btn">
+							<text class="tool-icon">↓</text>
+						</view>
+					</view>
+					<view class="toolbar-right">
+						<view class="cta-btn cta-orange">
+							<text class="cta-text light-text">加入购物车</text>
+						</view>
+						<view class="cta-btn cta-dark">
+							<text class="cta-text light-text">收藏成串</text>
+						</view>
+					</view>
+				</view>
+			</view>
+
+			<view class="selector-panel">
+				<view class="search-row">
+					<view class="search-box">
+						<text class="search-icon">⌕</text>
+						<input class="search-input" placeholder="搜索珠子/装饰/吊坠" />
+					</view>
+					<view class="pack-btn">
+						<text class="pack-icon">🛒</text>
+						<text class="pack-text">打包带走</text>
+					</view>
+				</view>
+
+				<view class="top-tabs-scroll">
+					<view class="top-tabs">
+						<text class="top-tab top-tab-active">水晶</text>
+						<text class="top-tab">沉香</text>
+						<text class="top-tab">菩提</text>
+						<text class="top-tab">文玩</text>
+						<text class="top-tab">配饰</text>
+						<view class="top-tab top-tab-icon">
+							<text class="top-tab-search">⌕</text>
+							<text>大小</text>
+						</view>
+					</view>
+				</view>
+
+				<view class="selector-body">
+					<scroll-view class="sidebar" scroll-y="true" show-scrollbar="false">
+						<text class="sidebar-item sidebar-title">当前使用</text>
+						<view class="sidebar-item sidebar-item-active">
+							<text class="sidebar-active-text">白色系</text>
+						</view>
+						<text class="sidebar-item">绿色系</text>
+						<text class="sidebar-item">紫色系</text>
+						<view class="sidebar-spacer"></view>
+					</scroll-view>
+
+					<scroll-view class="product-scroll" scroll-y="true" show-scrollbar="false">
+						<view class="product-grid">
+							<view class="product-card">
+								<image class="product-image" mode="aspectFit" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD0TWXUkLQ3d6J8a9SdE3qY6ERA8NStgwh58VieAj4G-iyER4PCO8HFQknqBjPZ1EpE8TqX-FZnkyIab1ioIL8fvS_TWbczBRE1KFpG2ylHr1e5Xvgoc9TU_99QG7pvmpnzpbgy3BsYgAq2jCegCtXLr1fLCP4rqL-OAetepqEdRlwq3ajp6LhUWQzEZvzfZJEjdzfOuiW_qk93wxjaHW9XifumviNmneXsFZZ4DnQxtcN4skZ1CzhSoNX2a2sumD0DO6ySQixsldph" />
+								<view class="product-info">
+									<text class="product-name">白水晶A</text>
+									<text class="product-meta">6.0mm - <text class="product-price">¥ 0.2</text></text>
+								</view>
+							</view>
+
+							<view class="product-card">
+								<image class="product-image" mode="aspectFit" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCgnq2nCN8062sgM0pSMGQ_wKw5CbRlxHwyyc6bc402BB_PXQxAfdr2MjORvNMGF7RyKv5mXDqFzMpFjNCRpKxdUywufvauQLu_-1brb5MvsUM-CZjisUCoQ4SsO9Vhl9yhOVsRHHq19-AwuLQogAFOLiHmMbgSJBjgNwSzLtP6uzIA6lZHFjDFiQoB4U2bIOlEx3gK13vljLXsTkg45qA7MvurxH-Z_DWRw4UUohvHgkcP_lJkZCH2sUk14XwrM7cc9cQdtde8DDUv" />
+								<view class="product-info">
+									<text class="product-name">白水晶AA</text>
+									<text class="product-meta">6.0mm - <text class="product-price">¥ 5</text></text>
+								</view>
+							</view>
+
+							<view class="product-card">
+								<image class="product-image" mode="aspectFit" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBldSRPAQ-7AJ9N2cOspVUBtlWH1RP8Gc_UV4B1CI6IlnHYB6pG-Geu2QcpfDaFXa5j4zS7ZyoP6MfBZHgeuHGvCYaF7WqnWziYJiJGS0cS6jGUS2jdjOY0m4V9PCs4SWcFrC6PnZnhnHlvptdCRsqYSUZ_GVXtgRYfvsn4GaVxPmdh6ZF3x0buMYFwW4zDcAuFAidK-9OU8o4_525lcMOtD6KDoxf9vT_8P0VnIdB3KYUX1ccoKxvvYcx2Ab_2JL5I8BzpBGRE7im5" />
+								<view class="product-info">
+									<text class="product-name">白阿塞</text>
+									<text class="product-meta">6.0mm - <text class="product-price">¥ 4</text></text>
+								</view>
+							</view>
+
+							<view class="product-card product-card-placeholder"></view>
+						</view>
+					</scroll-view>
+				</view>
+			</view>
+		</view>
+
+		<BottomNav current="workshop" />
+	</view>
+</template>
+
+<script setup lang="uts">
+	import BottomNav from '../../components/bottom-nav.uvue'
+</script>
+
+<style>
+	.page {
+		height: 100vh;
+		background-color: #ffffff;
+		position: relative;
+		overflow: hidden;
+	}
+
+	.content {
+		height: 100vh;
+		background-color: #ffffff;
+		padding-bottom: 92px;
+		overflow: hidden;
+	}
+
+	.stats-bar {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 24px 16px 8px;
+	}
+
+	.price-group {
+		flex-direction: column;
+	}
+
+	.stats-label {
+		font-size: 12px;
+		color: #888888;
+		line-height: 18px;
+	}
+
+	.price-value {
+		margin-top: 2px;
+		font-size: 16px;
+		font-weight: 700;
+		color: #ef7a1a;
+		line-height: 20px;
+	}
+
+	.stats-inline {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.stats-inline-text {
+		font-size: 12px;
+		color: #888888;
+	}
+
+	.stats-strong {
+		color: #333333;
+		font-weight: 600;
+	}
+
+	.stats-divider {
+		margin: 0 10px;
+		font-size: 12px;
+		color: #d1d5db;
+	}
+
+	.guide-entry {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.guide-text {
+		margin-right: 4px;
+		font-size: 12px;
+		color: #666666;
+	}
+
+	.guide-icon {
+		width: 14px;
+		height: 14px;
+		border-radius: 999px;
+		border-width: 1px;
+		border-color: #9ca3af;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.guide-icon-text {
+		font-size: 9px;
+		color: #666666;
+		line-height: 12px;
+	}
+
+	.hero-section {
+		padding: 8px 16px 0;
+		align-items: center;
+	}
+
+	.plate {
+		width: 288px;
+		height: 288px;
+		border-radius: 144px;
+		align-items: center;
+		justify-content: center;
+		position: relative;
+		border-width: 6px;
+		border-color: rgba(255, 255, 255, 0.5);
+		background-image: radial-gradient(circle, #d1e5ed 0%, #a4c8d6 60%, #8eb6c6 100%);
+		shadow-color: rgba(0, 0, 0, 0.12);
+		shadow-offset: 0px 10px;
+		shadow-radius: 22px;
+	}
+
+	.plate-hint {
+		width: 132px;
+		font-size: 14px;
+		line-height: 22px;
+		text-align: center;
+		color: rgba(74, 93, 78, 0.6);
+		font-weight: 500;
+	}
+
+	.undo-btn {
+		position: absolute;
+		right: -8px;
+		bottom: -8px;
+		width: 44px;
+		height: 44px;
+		border-radius: 22px;
+		background-color: #ffffff;
+		align-items: center;
+		justify-content: center;
+		shadow-color: rgba(0, 0, 0, 0.14);
+		shadow-offset: 0px 4px;
+		shadow-radius: 12px;
+	}
+
+	.undo-icon {
+		font-size: 22px;
+		color: #4a5d4e;
+	}
+
+	.canvas-toolbar {
+		width: 100%;
+		margin-top: 32px;
+		padding-bottom: 4px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.toolbar-left,
+	.toolbar-right {
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.tool-btn {
+		width: 40px;
+		height: 40px;
+		margin-right: 8px;
+		border-radius: 20px;
+		background-color: #ffffff;
+		border-width: 1px;
+		border-color: #f1f1f1;
+		align-items: center;
+		justify-content: center;
+		shadow-color: rgba(0, 0, 0, 0.04);
+		shadow-offset: 0px 2px;
+		shadow-radius: 6px;
+	}
+
+	.tool-icon {
+		font-size: 18px;
+		color: #5f6368;
+	}
+
+	.cta-btn {
+		padding: 10px 16px;
+		border-radius: 999px;
+		margin-left: 8px;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.cta-orange {
+		background-color: #ef7a1a;
+	}
+
+	.cta-dark {
+		background-color: #4a5d4e;
+	}
+
+	.cta-text {
+		font-size: 12px;
+		font-weight: 500;
+	}
+
+	.light-text {
+		color: #ffffff;
+	}
+
+	.selector-panel {
+		height: 380px;
+		margin-top: 16px;
+		background-color: #f5f5f3;
+		border-top-left-radius: 32px;
+		border-top-right-radius: 32px;
+		overflow: hidden;
+		flex-shrink: 0;
+	}
+
+	.search-row {
+		padding: 16px;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.search-box {
+		flex: 1;
+		height: 40px;
+		padding: 0 14px;
+		margin-right: 12px;
+		border-radius: 999px;
+		background-color: #ffffff;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.search-icon {
+		margin-right: 8px;
+		font-size: 16px;
+		color: #9ca3af;
+	}
+
+	.search-input {
+		flex: 1;
+		height: 40px;
+		font-size: 12px;
+		color: #333333;
+	}
+
+	.pack-btn {
+		height: 36px;
+		padding: 0 12px;
+		border-radius: 999px;
+		background-color: #000000;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.pack-icon {
+		font-size: 12px;
+		color: #ffffff;
+	}
+
+	.pack-text {
+		margin-left: 4px;
+		font-size: 10px;
+		color: #ffffff;
+	}
+
+	.top-tabs-scroll {
+		width: 100%;
+		height: 44px;
+		border-bottom-width: 1px;
+		border-bottom-color: #e5e7eb;
+		overflow: hidden;
+	}
+
+	.top-tabs {
+		height: 44px;
+		padding: 0 12px;
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.top-tab {
+		flex: 1;
+		padding-bottom: 8px;
+		font-size: 13px;
+		line-height: 20px;
+		text-align: center;
+		color: #888888;
+		white-space: nowrap;
+	}
+
+	.top-tab-active {
+		color: #333333;
+		font-weight: 700;
+		border-bottom-width: 2px;
+		border-bottom-color: #ef7a1a;
+	}
+
+	.top-tab-icon {
+		flex: 1;
+		flex-direction: row;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.top-tab-search {
+		margin-right: 4px;
+		font-size: 12px;
+	}
+
+	.selector-body {
+		flex: 1;
+		flex-direction: row;
+		min-height: 0;
+	}
+
+	.sidebar {
+		width: 80px;
+		background-color: #f3f4f6;
+		height: 100%;
+	}
+
+	.sidebar-item {
+		padding: 16px 8px;
+		font-size: 11px;
+		text-align: center;
+		color: #888888;
+	}
+
+	.sidebar-title {
+		padding-top: 18px;
+	}
+
+	.sidebar-spacer {
+		height: 88px;
+		flex-shrink: 0;
+	}
+
+	.sidebar-item-active {
+		background-color: #ffffff;
+		border-left-width: 3px;
+		border-left-color: #ef7a1a;
+	}
+
+	.sidebar-active-text {
+		font-size: 11px;
+		color: #333333;
+		font-weight: 500;
+	}
+
+	.product-scroll {
+		flex: 1;
+		height: 100%;
+		overflow: hidden;
+	}
+
+	.product-grid {
+		padding: 12px;
+		padding-bottom: 80px;
+		flex-direction: row;
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+
+	.product-card {
+		width: 48%;
+		min-height: 124px;
+		margin-bottom: 12px;
+		padding: 12px 10px;
+		border-radius: 12px;
+		background-color: #ffffff;
+		align-items: center;
+		justify-content: space-between;
+		shadow-color: rgba(0, 0, 0, 0.04);
+		shadow-offset: 0px 2px;
+		shadow-radius: 8px;
+	}
+
+	.product-card-placeholder {
+		background-color: rgba(255, 255, 255, 0.4);
+		height: 96px;
+		min-height: 96px;
+	}
+
+	.product-image {
+		width: 48px;
+		height: 48px;
+		border-radius: 24px;
+		margin-bottom: 8px;
+	}
+
+	.product-info {
+		align-items: center;
+	}
+
+	.product-name {
+		font-size: 11px;
+		font-weight: 700;
+		color: #333333;
+		line-height: 16px;
+	}
+
+	.product-meta {
+		margin-top: 4px;
+		font-size: 9px;
+		color: #888888;
+		line-height: 14px;
+	}
+
+	.product-price {
+		color: #333333;
+		font-weight: 600;
+	}
+
+</style>

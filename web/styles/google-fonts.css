@@ -1,0 +1,65 @@
+/* 使用本地衬线字体映射 Newsreader，避免依赖外网字体导致样式回退。 */
+@font-face {
+  font-family: 'Newsreader';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Noto Serif SC'),
+    local('Source Han Serif SC'),
+    local('Songti SC'),
+    local('STSong'),
+    local('SimSun');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Noto Serif SC'),
+    local('Source Han Serif SC'),
+    local('Songti SC'),
+    local('STSong'),
+    local('SimSun');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src:
+    local('Noto Serif SC Medium'),
+    local('Source Han Serif SC Medium'),
+    local('Songti SC'),
+    local('STSong'),
+    local('SimSun');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src:
+    local('Noto Serif SC SemiBold'),
+    local('Source Han Serif SC SemiBold'),
+    local('Songti SC'),
+    local('STSong'),
+    local('SimSun');
+}
+
+@font-face {
+  font-family: 'Newsreader';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src:
+    local('Noto Serif SC Bold'),
+    local('Source Han Serif SC Bold'),
+    local('Songti SC Bold'),
+    local('STSong'),
+    local('SimSun');
+}

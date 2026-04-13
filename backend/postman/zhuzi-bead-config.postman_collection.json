@@ -1,0 +1,240 @@
+{
+  "info": {
+    "name": "zhuzi-bead-config",
+    "_postman_id": "f2f6a3f3-7f2f-4dbe-9f3f-3b3c4d5e6f70",
+    "description": "珠子配置管理接口集合，包含管理员登录、查询配置、更新单颗珠子配置。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8081"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Admin Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/auth/login",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "auth",
+            "login"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Bead Configs",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/api/beads/config",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "beads",
+            "config"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Update Bead Config",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"type\": \"水晶\",\n  \"name\": \"白水晶\",\n  \"color\": \"白色系\",\n  \"size\": 6.0,\n  \"imageUrl\": \"https://dummyimage.com/120x120/f2f4f8/333333.png&text=crystal\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/beads/config/1",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "beads",
+            "config",
+            "1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create Bead Config",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"slotId\": 6,\n  \"type\": \"水晶\",\n  \"name\": \"白水晶\",\n  \"color\": \"白色系\",\n  \"size\": 8.0,\n  \"imageUrl\": \"/uploads/beads/example.png\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/beads",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "beads"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Delete Bead Config",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/beads/6",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "beads",
+            "6"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Upload Bead Image",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": []
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/beads/upload",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "beads",
+            "upload"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Get Bead Categories",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/bead-categories",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "bead-categories"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create Bead Category",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"categoryKind\": \"TYPE\",\n  \"name\": \"琉璃\",\n  \"sortOrder\": 60,\n  \"enabled\": true\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/admin/bead-categories",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "api",
+            "admin",
+            "bead-categories"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+<div class="workshop-page flex flex-col h-screen max-w-[374px] mx-auto shadow-2xl relative overflow-hidden" style="background-color: #fbf9f5;">
+  <header class="flex justify-between items-center px-4 pt-6 pb-2 text-[10px] text-zen-text-muted">
+    <div class="flex flex-col">
+      <span class="text-xs">预估价格</span>
+      <span id="sandbox-price-display" class="text-zen-orange font-bold text-sm" data-sandbox-price-tone="default">¥ 0</span>
+    </div>
+    <div class="flex items-center space-x-3">
+      <span>颗粒 <span class="text-zen-text-dark font-medium"><span id="sandbox-bead-count">0</span> /90</span></span>
+    </div>
+    <div class="flex items-center">
+      <span class="mr-1">指南</span>
+      <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+    </div>
+  </header>
+
+  <main class="workshop-hero flex-grow flex flex-col items-center justify-center px-4 relative">
+    <div id="sandbox-board" class="absolute inset-x-0 top-0 bottom-0 px-4 pt-0 pb-20 z-0 select-none">
+      <div id="sandbox-slot-grid" class="grid grid-flow-col grid-cols-9 grid-rows-10 h-full w-full py-50"></div>
+      <div id="sandbox-bead-layer" class="absolute inset-x-4 top-0 bottom-20 pointer-events-none"></div>
+    </div>
+
+    <!-- 隐形占位符，复用与工坊页相同的盘面尺寸规则 -->
+    <div class="workshop-sync-placeholder pointer-events-none"></div> 
+
+    <div class="workshop-toolbar flex items-center space-x-3 mt-0 w-full justify-between z-10 pointer-events-none">
+      <div class="flex space-x-2 pointer-events-auto">
+        <button id="sandbox-btn-undo" class="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100 transition-colors duration-200">
+          <svg class="w-5 h-5 text-zen-dark" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </button>
+        <button id="btn-clear-beads" class="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100 transition-colors duration-200">
+          <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </button>
+        <button id="sandbox-btn-save-design" type="button" title="保存设计" aria-label="保存当前设计" class="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-sm border border-gray-100 transition-colors duration-200">
+          <svg class="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="flex space-x-2 pointer-events-auto">
+        <button class="bg-zen-orange text-white text-xs px-4 py-2.5 rounded-full font-medium shadow-sm invisible">加入购物车</button>
+        <button class="bg-zen-dark text-white text-xs px-4 py-2.5 rounded-full font-medium shadow-sm transition-colors duration-200 invisible">收藏成串</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="workshop-selector-panel bg-zen-gray rounded-t-[32px] -mt-6.5 mb-[72px] flex flex-col overflow-hidden h-[380px]">
+    <div class="p-4 flex items-center space-x-3 workshop-panel-header">
+      <div class="relative flex-grow">
+        <span class="absolute inset-y-0 left-3 flex items-center">
+          <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+          </svg>
+        </span>
+        <input class="w-full pl-9 pr-4 py-2 bg-white border-none rounded-full text-xs focus:ring-0" placeholder="搜索珠子/装饰/吊坠" type="text" />
+      </div>
+      <button class="bg-black text-white px-3 py-2 rounded-full text-[10px] flex items-center space-x-1">
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+        </svg>
+        <span>打包带走</span>
+      </button>
+    </div>
+
+    <div class="px-4 pt-1 pb-2 border-b border-gray-100 flex items-center overflow-x-auto no-scrollbar space-x-6 text-sm text-gray-500 whitespace-nowrap" id="workshop-category-tabs">
+      <!-- 动态插入分类 -->
+    </div>
+
+    <div class="flex flex-grow overflow-hidden min-h-0">
+      <aside class="w-20 h-full bg-gray-100 flex-shrink-0 overflow-y-auto no-scrollbar text-[11px] workshop-scroll-area">
+        <!-- 动态侧边栏分类 -->
+      </aside>
+
+      <div class="flex-grow h-full p-3 overflow-y-auto no-scrollbar grid grid-cols-2 gap-3 pb-20">
+        <!-- 动态网格 -->
+      </div>
+    </div>
+  </section>
+
+  <nav class="absolute bottom-0 left-0 right-0 bg-zen-gray/90 backdrop-blur-md border-t border-gray-200 flex justify-around items-center py-2 px-1 workshop-nav" data-purpose="main-navigation">
+    <div class="flex flex-col items-center cursor-pointer" data-route="/">
+      <svg class="w-6 h-6 text-zen-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M12 6v6m0 0v6m0-6h6m-6 0H6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+      <span class="text-[10px] mt-1 text-zen-text-muted">工坊</span>
+    </div>
+    <div class="flex flex-col items-center group cursor-pointer" data-route="/sandbox">
+      <div class="w-8 h-8 rounded-full border-2 border-zen-dark flex items-center justify-center">
+        <svg class="w-4 h-4 text-zen-dark" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+        </svg>
+      </div>
+      <span class="text-[10px] mt-1 text-zen-text-dark">沙盒</span>
+    </div>
+    <div class="flex flex-col items-center cursor-pointer" data-route="/inspiration">
+      <svg class="w-6 h-6 text-zen-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M13 10V3L4 14h7v7l9-11h-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+      <span class="text-[10px] mt-1 text-zen-text-muted">灵感</span>
+    </div>
+    <div class="flex flex-col items-center cursor-pointer" data-route="/designs">
+      <svg class="w-6 h-6 text-zen-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+      <span class="text-[10px] mt-1 text-zen-text-muted">我的设计</span>
+    </div>
+    <div class="flex flex-col items-center cursor-pointer" data-route="/cart">
+      <svg class="w-6 h-6 text-zen-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+      <span class="text-[10px] mt-1 text-zen-text-muted">购物车</span>
+    </div>
+    <div class="flex flex-col items-center cursor-pointer" data-route="/profile">
+      <svg class="w-6 h-6 text-zen-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"></path>
+      </svg>
+      <span class="text-[10px] mt-1 text-zen-text-muted">主页</span>
+    </div>
+  </nav>
+</div>
